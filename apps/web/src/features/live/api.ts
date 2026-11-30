@@ -28,6 +28,10 @@ export interface RunView {
   trainer: { personId: string; name: string | null } | null;
   countersign: { at: string; name: string | null; method: string | null } | null;
   tenantName: string;
+  /** E-52/E-57: interner Termin vor Ort oder live online */
+  delivery?: 'praesenz' | 'live_online' | null;
+  platform?: string | null;
+  meetingUrl?: string | null;
   confirmText: string;
   serverTime: string;
 }

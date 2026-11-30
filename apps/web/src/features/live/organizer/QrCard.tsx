@@ -1,64 +1,18 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
-import { LoaderCircle, Lock, Maximize2, Printer, TabletSmartphone } from 'lucide-react';
-import { Button, SegmentedControl } from '@/components/ui';
+import { Maximize2, Presentation, Printer, TabletSmartphone } from 'lucide-react';
+import { Button, SegmentedControl, Sheet } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { tl } from '@/i18n/live';
-import { livePath, type QrCodeResponse, type RunView } from '../api';
+import { livePath, type RunView } from '../api';
 import { formatCountdown, secondsLeft, validWindowLabel } from '../qrSchedule';
-import { hm } from '../time';
+import { PresentationQr } from './PresentationQr';
+import { QrFrame, QrLocked } from './QrFrame';
 import { useRotatingQr } from './useOrganizerLive';
 
+export { QrFrame, QrLocked, svgDataUrl } from './QrFrame';
+
 const q = tl.org.qr;
-
-export const svgDataUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-
-/** QR-Bild im farbigen Rahmen (blau = Start, orange = Ende). */
-export function QrFrame({
-  data,
-  kind,
-  loading,
-  error,
-  className,
-  imgClassName,
-}: {
-  data: QrCodeResponse | undefined;
-  kind: 'start' | 'end';
-  loading: boolean;
-  error: boolean;
-  className?: string;
-  imgClassName?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        'flex aspect-square w-full items-center justify-center rounded-[30px] p-4',
-        kind === 'start' ? 'bg-[#DCE5FC]' : 'bg-[#FDE7C2]',
-        className,
-      )}
-    >
-      <div className="flex size-full items-center justify-center rounded-[22px] bg-surface p-3">
-        {data ? (
-          <img
-            src={svgDataUrl(data.svg)}
-            alt={kind === 'start' ? q.altStart : q.altEnd}
-            data-qr-url={data.url}
-            data-testid={`qr-${kind}`}
-            className={cn('size-full [image-rendering:pixelated]', imgClassName)}
-          />
-        ) : error ? (
-          <p role="alert" className="px-4 text-center text-[14px] text-danger-text">
-            {q.error}
-          </p>
-        ) : loading ? (
-          <span role="status" className="flex items-center gap-2 text-[14px] text-muted">
-            <LoaderCircle aria-hidden="true" className="size-5 animate-spin text-accent" />
-            {q.loading}
-          </span>
-        ) : null}
-      </div>
-    </div>
-  );
-}
 
 /** Countdown-Ring „Code wechselt in 0:21 · Foto weiterleiten zwecklos“ (Screen 7). */
 export function QrCountdown({ seconds, className }: { seconds: number; className?: string }) {
@@ -89,17 +43,6 @@ export function QrCountdown({ seconds, className }: { seconds: number; className
   );
 }
 
-/** Gesperrt nach dem offiziellen Ende (12d). */
-export function QrLocked({ run }: { run: RunView }) {
-  return (
-    <div className="flex min-h-[360px] flex-col items-center justify-center gap-2.5 rounded-[26px] bg-bg px-8 py-10 text-center">
-      <Lock aria-hidden="true" className="size-11 text-ink-2" strokeWidth={1.8} />
-      <p className="font-heading text-[16px] font-bold text-ink">{q.lockedTitle}</p>
-      <p className="text-[13.5px] leading-[1.5] text-muted">{q.lockedText(hm(run.endedAt))}</p>
-    </div>
-  );
-}
-
 /**
  * Linke QR-Karte (12a/12b): Umschalter Start/Ende, rotierender Code, Gültigkeit, „Vollbild für Beamer“,
  * „Aushang drucken“ und Tablet-Modus. `variant="presence"` zeigt zusätzlich den Countdown (Screen 7).
@@ -121,6 +64,7 @@ export function QrCard({
 }) {
   const ended = run.status === 'beendet';
   const qr = useRotatingQr(run.id, kind, !ended);
+  const [slidesOpen, setSlidesOpen] = useState(false);
   const left = qr.data ? secondsLeft(qr.dataUpdatedAt, qr.data.expiresInSeconds, Date.now()) : 0;
   return (
     <section aria-label={q.label} className="flex flex-col gap-5">
@@ -163,12 +107,28 @@ export function QrCard({
               </a>
             </Button>
           </div>
-          <Button asChild variant="ghost" size="sm" className="-mt-2 self-center">
-            <Link to={livePath.kiosk(run.id)}>
-              <TabletSmartphone aria-hidden="true" className="size-4" />
-              {q.kiosk}
-            </Link>
-          </Button>
+          <div className="-mt-2 flex flex-wrap justify-center gap-1">
+            <Button variant="ghost" size="sm" onClick={() => setSlidesOpen(true)}>
+              <Presentation aria-hidden="true" className="size-4" />
+              {tl.org.present.open}
+            </Button>
+            <Button asChild variant="ghost" size="sm">
+              <Link to={livePath.kiosk(run.id)}>
+                <TabletSmartphone aria-hidden="true" className="size-4" />
+                {q.kiosk}
+              </Link>
+            </Button>
+          </div>
+          <Sheet
+            open={slidesOpen}
+            onOpenChange={setSlidesOpen}
+            title={tl.org.present.title}
+            description={tl.org.present.sub}
+            desktopPlacement="right"
+            className="md:w-[min(620px,calc(100vw-32px))]"
+          >
+            {slidesOpen && <PresentationQr run={run} showIntro={false} />}
+          </Sheet>
         </>
       )}
     </section>

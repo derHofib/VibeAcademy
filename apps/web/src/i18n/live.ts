@@ -232,7 +232,7 @@ export const tl = {
 
   form: {
     title: 'Termin anlegen',
-    description: 'Teilnehmende bekommen eine Einladung mit persönlichem Link und checken vor Ort per QR-Code ein.',
+    description: 'Teilnehmende bekommen eine Einladung mit persönlichem Link und checken per QR-Code ein – vor Ort oder aus deiner Präsentation.',
     typ: 'Art',
     training: 'Schulung aus dem Katalog',
     trainingNone: '– freier Titel (nur extern) –',
@@ -263,6 +263,15 @@ export const tl = {
     errTitle: 'Bitte eine Schulung wählen oder einen Titel angeben',
     errTraining: 'Für einen Präsenztermin bitte eine Schulung wählen',
     errDate: 'Bitte Datum und Uhrzeit angeben',
+    delivery: 'Durchführung',
+    praesenz: 'Präsenz',
+    liveOnline: 'Live-Online (Teams …)',
+    platform: 'Plattform',
+    noPlatform: '– Plattform wählen –',
+    meetingUrl: 'Besprechungslink',
+    meetingUrlHint: 'Optional – steht in der Einladung. Nur https://',
+    errUrl: 'Bitte einen Link mit https:// angeben',
+    onlineHint: 'Nach dem Anlegen siehst du sofort den Start- und den Ende-QR-Code – als Bild oder fertige Folie für deine Präsentation.',
     created: (n: number) => `Termin angelegt · ${n} ${plural(n, 'Einladung', 'Einladungen')}`,
   },
 
@@ -277,6 +286,22 @@ export const tl = {
     starting: 'Wird gestartet …',
     liveConnection: { sse: 'Live verbunden', polling: 'Aktualisierung alle paar Sekunden', connecting: 'Verbinde …' },
 
+    present: {
+      title: 'QR-Codes für die Präsentation',
+      sub: 'Feste Codes für deine Folien: Start-Code auf die erste Folie, Ende-Code auf die letzte. Teilnehmende scannen mit dem Handy vom geteilten Bildschirm.',
+      valid: (from: string, until: string) => `Gültig ${from} bis ${until}`,
+      slideValid: (from: string, until: string) => `Gültig ${from} bis ${until}. Es werden keine Standortdaten erfasst.`,
+      slide: 'Folie (PNG, 16:9)',
+      png: 'QR als PNG',
+      svg: 'SVG',
+      copy: 'Link kopieren',
+      copied: 'Link kopiert – z. B. für den Chat der Besprechung.',
+      downloaded: (name: string) => `${name} heruntergeladen.`,
+      failed: 'Das Bild konnte nicht erzeugt werden.',
+      chatHint: 'Wer am Rechner ohne Handy teilnimmt, öffnet den Link aus dem Chat. Ohne Einladung fragt die App nach Name und E-Mail.',
+      open: 'QR für Präsentation',
+      rotating: 'Rotierenden Code im Vollbild teilen',
+    },
     qr: {
       label: 'QR-Codes',
       segLabel: 'QR-Code wählen',
@@ -448,6 +473,11 @@ export const tl = {
   // ── Interne Präsenz (Screen 7) ──────────────────────────
   presence: {
     eyebrow: 'Präsenztermin · Trainer-Ansicht',
+    eyebrowOnline: (platform: string) => `Live-Online · ${platform} · Trainer-Ansicht`,
+    onlineMeeting: 'Online-Besprechung',
+    joinMeeting: 'Besprechung öffnen',
+    hintOnline: 'Teilnehmende scannen den Code aus deiner Präsentation mit dem Handy – du kannst sie auch hier von Hand einchecken.',
+    openOnline: 'noch nicht eingecheckt',
     when: (weekday: string, date: string, from: string, until: string) => `${weekday} ${date} · ${from}–${until}`,
     hint: 'Mit dem eigenen Handy scannen – oder am Tablet den Namen antippen und unterschreiben.',
     attendance: 'Anwesenheit',

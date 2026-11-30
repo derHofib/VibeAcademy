@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { PLATFORMS, PLATFORM_LABELS, type Platform } from '@sn/shared';
 import { get, post } from '@/lib/api';
 import { Button, CheckboxField, Field, Input, Panel, SegmentedControl, Select, Sheet } from '@/components/ui';
 import { tl } from '@/i18n/live';
@@ -9,11 +10,14 @@ import { errorMessage } from '@/features/admin/components/common';
 import { fieldErrors } from '@/features/auth/session';
 import { livePath, liveKeys, type RunTyp } from '@/features/live/api';
 import { PersonPicker, usePersonsAndUnits } from './PersonPicker';
-import { buildTerminPayload, defaultTerminValues, type TerminErrors, type TerminFormValues } from './terminForm';
+import { applyTrainingDefaults, buildTerminPayload, defaultTerminValues, type TerminErrors, type TerminFormValues } from './terminForm';
 
 const f = tl.form;
 
-/** „Termin anlegen“: Art, Schulung oder freier Titel + Anbieter, Datum/Zeit, Ort, Trainer, Teilnehmende, Vollständigkeit. */
+/**
+ * „Termin anlegen“: Art, Schulung oder freier Titel + Anbieter, Durchführung (Präsenz/Live-Online), Datum/Zeit, Ort bzw.
+ * Plattform und Link, Trainer, Teilnehmende, Vollständigkeit. Danach öffnet die Trainer-Ansicht mit den QR-Codes.
+ */
 export function TerminCreateSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -24,6 +28,9 @@ export function TerminCreateSheet({ open, onOpenChange }: { open: boolean; onOpe
   const trainings = useQuery({ queryKey: qk.trainings, queryFn: () => get<TrainingListItem[]>('/trainings'), enabled: open });
   const { persons, units } = usePersonsAndUnits();
   const set = <K extends keyof TerminFormValues>(k: K, val: TerminFormValues[K]) => setV((x) => ({ ...x, [k]: val }));
+  const pickTraining = (id: string) =>
+    setV((x) => applyTrainingDefaults({ ...x, trainingId: id }, (trainings.data ?? []).find((t) => t.id === id)));
+  const online = v.typ === 'termin' && v.delivery === 'live_online';
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -43,7 +50,7 @@ export function TerminCreateSheet({ open, onOpenChange }: { open: boolean; onOpe
       navigate(livePath.organizer(res.id));
     } catch (err) {
       const fe = fieldErrors(err);
-      setErrors({ ...fe, end: fe.endAt, date: fe.startAt });
+      setErrors({ ...fe, end: fe.endAt, date: fe.startAt, meetingUrl: fe.meetingUrl });
       setApiError(errorMessage(err));
     } finally {
       setPending(false);
@@ -80,7 +87,7 @@ export function TerminCreateSheet({ open, onOpenChange }: { open: boolean; onOpe
             aria-label={f.typ}
             fullWidth
             value={v.typ}
-            onValueChange={(t) => set('typ', t)}
+            onValueChange={(typ) => setV((x) => applyTrainingDefaults({ ...x, typ }, (trainings.data ?? []).find((t) => t.id === x.trainingId)))}
             options={[
               { value: 'live_extern', label: tl.typ.live_extern },
               { value: 'termin', label: tl.typ.termin },
@@ -88,7 +95,7 @@ export function TerminCreateSheet({ open, onOpenChange }: { open: boolean; onOpe
           />
         </div>
         <Field label={f.training} hint={f.trainingHint} error={errors.trainingId} required={v.typ === 'termin'}>
-          <Select value={v.trainingId} onChange={(e) => set('trainingId', e.target.value)}>
+          <Select value={v.trainingId} onChange={(e) => pickTraining(e.target.value)}>
             <option value="">{v.typ === 'termin' ? '–' : f.trainingNone}</option>
             {activeTrainings.map((t) => (
               <option key={t.id} value={t.id}>
@@ -118,9 +125,49 @@ export function TerminCreateSheet({ open, onOpenChange }: { open: boolean; onOpe
             <Input type="time" value={v.end} onChange={(e) => set('end', e.target.value)} />
           </Field>
         </div>
-        <Field label={f.ort}>
-          <Input value={v.ort} onChange={(e) => set('ort', e.target.value)} placeholder={f.ortPlaceholder} maxLength={300} />
-        </Field>
+        {v.typ === 'termin' && (
+          <div className="flex flex-col gap-1.5">
+            <span aria-hidden="true" className="text-[13px] font-medium text-muted">
+              {f.delivery}
+            </span>
+            <SegmentedControl<'praesenz' | 'live_online'>
+              aria-label={f.delivery}
+              fullWidth
+              value={v.delivery}
+              onValueChange={(d) => setV((x) => ({ ...x, delivery: d, platform: d === 'live_online' && !x.platform ? 'teams' : x.platform }))}
+              options={[
+                { value: 'praesenz', label: f.praesenz },
+                { value: 'live_online', label: f.liveOnline },
+              ]}
+            />
+          </div>
+        )}
+        {online ? (
+          <>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1.6fr]">
+              <Field label={f.platform}>
+                <Select value={v.platform} onChange={(e) => set('platform', e.target.value as Platform | '')}>
+                  <option value="">{f.noPlatform}</option>
+                  {PLATFORMS.map((p) => (
+                    <option key={p} value={p}>
+                      {PLATFORM_LABELS[p]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label={f.meetingUrl} hint={f.meetingUrlHint} error={errors.meetingUrl}>
+                <Input type="url" inputMode="url" value={v.meetingUrl} onChange={(e) => set('meetingUrl', e.target.value)} placeholder="https://teams.microsoft.com/…" maxLength={1000} />
+              </Field>
+            </div>
+            <Panel tone="accent" className="text-[13.5px]" data-testid="qr-vorab-hinweis">
+              {f.onlineHint}
+            </Panel>
+          </>
+        ) : (
+          <Field label={f.ort}>
+            <Input value={v.ort} onChange={(e) => set('ort', e.target.value)} placeholder={f.ortPlaceholder} maxLength={300} />
+          </Field>
+        )}
         <Field label={f.trainer}>
           <Select value={v.trainerPersonId} onChange={(e) => set('trainerPersonId', e.target.value)}>
             <option value="">{f.trainerNone}</option>

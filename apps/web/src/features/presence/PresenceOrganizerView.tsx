@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ChevronLeft, ListChecks, ShieldCheck, UserPlus } from 'lucide-react';
+import { ChevronLeft, ExternalLink, ListChecks, Maximize2, ShieldCheck, UserPlus } from 'lucide-react';
+import { PLATFORM_LABELS, type Platform } from '@sn/shared';
 import { Button, Card, Field, IconButton, Input, Panel, Sheet } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { NoticeRegion, useNotice } from '@/features/admin/components/common';
@@ -13,23 +14,24 @@ import { BeamerView } from '@/features/live/organizer/BeamerView';
 import { AddParticipantsSheet, EndDialog, RunStatusPill } from '@/features/live/organizer/common';
 import { methodShort, needsRelease } from '@/features/live/organizer/model';
 import { QrCard } from '@/features/live/organizer/QrCard';
+import { PresentationQr } from '@/features/live/organizer/PresentationQr';
 import { useOrganizerActions } from '@/features/live/organizer/useOrganizerLive';
 
 const tp = tl.presence;
 
 /** Zustandszeile je Person (Screen 7): „eingecheckt · QR 07:48“ / „offen · am Tablet unterschreiben“. */
-export function presenceLine(r: AttendanceRow, ended: boolean): { text: string; tone: 'in' | 'done' | 'open' } {
+export function presenceLine(r: AttendanceRow, ended: boolean, online = false): { text: string; tone: 'in' | 'done' | 'open' } {
   if (r.confirmedAt) return { text: tp.confirmed(r.confirmedVia === 'kiosk' ? tp.confirmedKiosk : tp.confirmedSelf), tone: 'done' };
   const open = [...r.intervals].reverse().find((iv) => !iv.out);
   if (open) return { text: tp.checkedIn(methodShort(open.inMethod), hm(open.in)), tone: 'in' };
   if (r.intervals.length) {
     const base = tp.checkedOut(methodShort(r.outMethod), hm(r.lastOut));
-    return { text: r.canConfirm && ended ? `${base} · ${tp.signOnTablet}` : base, tone: 'in' };
+    return { text: r.canConfirm && ended && !online ? `${base} · ${tp.signOnTablet}` : base, tone: 'in' };
   }
-  return { text: ended ? r.statusLabel : tp.openKiosk, tone: 'open' };
+  return { text: ended ? r.statusLabel : online ? tp.openOnline : tp.openKiosk, tone: 'open' };
 }
 
-/** Trainer-Ansicht eines internen Präsenztermins (Screen 7 im weichen Stil). */
+/** Trainer-Ansicht eines internen Termins (Screen 7 im weichen Stil); Live-Online zeigt die Codes für die Präsentation (E-57). */
 export function PresenceOrganizerView({ snapshot, mode }: { snapshot: OrganizerSnapshot; mode: string }) {
   const { run, attendance } = snapshot;
   const nowMs = useServerNow(run.serverTime);
@@ -44,6 +46,8 @@ export function PresenceOrganizerView({ snapshot, mode }: { snapshot: OrganizerS
   const [password, setPassword] = useState('');
   const [signErr, setSignErr] = useState<string | null>(null);
   const ended = run.status === 'beendet';
+  const online = run.delivery === 'live_online';
+  const platform = run.platform ? PLATFORM_LABELS[run.platform as Platform] : tp.onlineMeeting;
   const k = attendance.kpis;
   const present = ended ? k.participated : k.present;
 
@@ -58,7 +62,7 @@ export function PresenceOrganizerView({ snapshot, mode }: { snapshot: OrganizerS
               </Link>
             </IconButton>
             <div className="min-w-0 flex-1">
-              <p className="text-[13.5px] text-muted">{tp.eyebrow}</p>
+              <p className="text-[13.5px] text-muted">{online ? tp.eyebrowOnline(platform) : tp.eyebrow}</p>
               <h1 className="font-heading text-[26px] leading-tight font-bold text-ink md:text-[30px]">{run.titel}</h1>
               <p className="mt-1 text-[15px] text-ink-2">
                 {[tp.when(weekdayDe(run.startAt), dateDe(run.startAt), hm(run.startAt), hm(run.endAt)), run.ort].filter(Boolean).join(' · ')}
@@ -72,9 +76,29 @@ export function PresenceOrganizerView({ snapshot, mode }: { snapshot: OrganizerS
                 {tl.org.start}
               </Button>
             )}
+            {online && run.meetingUrl && (
+              <Button asChild size="sm" variant="tonal">
+                <a href={run.meetingUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink aria-hidden="true" className="size-4" />
+                  {tp.joinMeeting}
+                </a>
+              </Button>
+            )}
           </div>
-          <QrCard run={run} kind={kind} onKindChange={setKind} onBeamer={() => setBeamer(true)} nowMs={nowMs} variant="presence" />
-          {!ended && <p className="text-center text-[14.5px] leading-[1.55] text-ink-2">{tp.hint}</p>}
+          {online ? (
+            <>
+              <PresentationQr run={run} />
+              {!ended && (
+                <Button variant="ghost" size="sm" className="-mt-2 self-center" onClick={() => setBeamer(true)}>
+                  <Maximize2 aria-hidden="true" className="size-4" />
+                  {tl.org.present.rotating}
+                </Button>
+              )}
+            </>
+          ) : (
+            <QrCard run={run} kind={kind} onKindChange={setKind} onBeamer={() => setBeamer(true)} nowMs={nowMs} variant="presence" />
+          )}
+          {!ended && <p className="text-center text-[14.5px] leading-[1.55] text-ink-2">{online ? tp.hintOnline : tp.hint}</p>}
         </Card>
 
         <section aria-labelledby="anwesenheit-titel" className="flex flex-col gap-4">
@@ -99,11 +123,11 @@ export function PresenceOrganizerView({ snapshot, mode }: { snapshot: OrganizerS
             ) : (
               <ul aria-label={tl.org.table.label}>
                 {attendance.rows.map((r, i) => {
-                  const line = presenceLine(r, ended);
+                  const line = presenceLine(r, ended, online);
                   return (
                     <li
                       key={r.personId}
-                      className={cn('flex min-h-[60px] items-center gap-4 px-6 py-2.5', i > 0 && 'border-t border-[#EEF1F6]')}
+                      className={cn('flex min-h-[60px] flex-wrap items-center gap-x-4 gap-y-1.5 px-6 py-2.5', i > 0 && 'border-t border-[#EEF1F6]')}
                       data-testid="presence-row"
                       data-person={r.personName}
                     >
@@ -111,7 +135,7 @@ export function PresenceOrganizerView({ snapshot, mode }: { snapshot: OrganizerS
                         aria-hidden="true"
                         className={cn('size-3 shrink-0 rounded-full', line.tone === 'open' ? 'bg-line' : 'bg-success')}
                       />
-                      <span className="min-w-0 flex-1 truncate text-[16px] font-semibold text-ink">{r.personName}</span>
+                      <span className="min-w-[7.5rem] flex-1 truncate text-[16px] font-semibold text-ink">{r.personName}</span>
                       <span className={cn('text-right text-[14.5px] tabular-nums', line.tone === 'open' ? 'text-muted' : 'text-success-text')}>
                         {line.text}
                       </span>

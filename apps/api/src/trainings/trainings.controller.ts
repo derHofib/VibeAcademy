@@ -109,7 +109,7 @@ export class TrainingsController {
     return this.db.tx(async (c) =>
       (
         await c.query(
-          `SELECT t.id, t.titel, t.kategorie, t.format, t.created_at, t.archived_at,
+          `SELECT t.id, t.titel, t.kategorie, t.format, t.created_at, t.archived_at, t.default_delivery, t.default_platform, t.default_meeting_url,
                   lv.id AS latest_version_id, lv.version_no AS latest_version_no, lv.status AS latest_version_status,
                   lv.page_count, pv.version_no AS published_version_no, pv.published_at
              FROM training t

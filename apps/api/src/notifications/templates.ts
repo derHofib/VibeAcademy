@@ -112,15 +112,23 @@ export const TEMPLATES = {
       subject: `${d.reminder ? 'Erinnerung: ' : ''}${d.trainingTitle} am ${d.date}`,
       text:
         `Hallo ${d.personName},\n\nSie sind zu „${d.trainingTitle}“${d.provider ? ` (${d.provider})` : ''} eingeladen.\n${when}\n\n` +
-        `Ihr persönlicher Zugang (vor Ort zum Ein- und Auschecken per QR-Code): ${link}\n\n` +
+        (d.meetingUrl ? `Online teilnehmen: ${d.meetingUrl}\n\n` : '') +
+        (d.online
+          ? `Ihr persönlicher Zugang (zum Ein- und Auschecken per QR-Code aus der Präsentation): ${link}\n\n`
+          : `Ihr persönlicher Zugang (vor Ort zum Ein- und Auschecken per QR-Code): ${link}\n\n`) +
         `Erfasst werden nur Ein- und Auscheckzeiten, Ihre Antworten auf Kontrollfragen und Ihre Bestätigung. Kein Standort.\n`,
       html: frame(
         String(d.trainingTitle),
         p(`Hallo ${esc(d.personName)},`) +
           p(`Sie sind zu dieser Schulung eingeladen${d.provider ? ` (${esc(d.provider)})` : ''}.`) +
           `<p style="background:#EAF0FE;color:#223C8F;border-radius:16px;padding:12px 16px;font-size:14px;margin:0 0 8px">${esc(when)}</p>` +
+          (d.meetingUrl ? p(`Online teilnehmen: <a href="${esc(d.meetingUrl)}">${esc(d.meetingUrl)}</a>`) : '') +
           button(link, 'Zugang öffnen') +
-          p('Vor Ort scannen Sie den Start-QR-Code zum Einchecken und am Ende den Ende-QR-Code. Erfasst werden nur Ein- und Auscheckzeiten, Ihre Antworten auf Kontrollfragen und Ihre Bestätigung. Kein Standort.'),
+          p(
+            d.online
+              ? 'Während der Schulung scannen Sie den Start-QR-Code aus der Präsentation mit dem Handy und am Ende den Ende-QR-Code. Erfasst werden nur Ein- und Auscheckzeiten, Ihre Antworten auf Kontrollfragen und Ihre Bestätigung. Kein Standort.'
+              : 'Vor Ort scannen Sie den Start-QR-Code zum Einchecken und am Ende den Ende-QR-Code. Erfasst werden nur Ein- und Auscheckzeiten, Ihre Antworten auf Kontrollfragen und Ihre Bestätigung. Kein Standort.',
+          ),
         `${d.tenantName} · Dieser Link ist persönlich – bitte nicht weitergeben.`,
       ),
     };
@@ -342,15 +350,23 @@ export const TEMPLATES_EN: Partial<Record<TemplateName, (d: Data, s: Secret) => 
       subject: `${d.reminder ? 'Reminder: ' : ''}${d.trainingTitle} on ${d.date}`,
       text:
         `Hello ${d.personName},\n\nyou are invited to “${d.trainingTitle}”${d.provider ? ` (${d.provider})` : ''}.\n${when}\n\n` +
-        `Your personal access (to check in and out on site via QR code): ${link}\n\n` +
+        (d.meetingUrl ? `Join online: ${d.meetingUrl}\n\n` : '') +
+        (d.online
+          ? `Your personal access (to check in and out via the QR code in the presentation): ${link}\n\n`
+          : `Your personal access (to check in and out on site via QR code): ${link}\n\n`) +
         `We only record check-in and check-out times, your answers to control questions and your confirmation. No location.\n`,
       html: frame(
         String(d.trainingTitle),
         p(`Hello ${esc(d.personName)},`) +
           p(`you are invited to this training${d.provider ? ` (${esc(d.provider)})` : ''}.`) +
           `<p style="background:#EAF0FE;color:#223C8F;border-radius:16px;padding:12px 16px;font-size:14px;margin:0 0 8px">${esc(when)}</p>` +
+          (d.meetingUrl ? p(`Join online: <a href="${esc(d.meetingUrl)}">${esc(d.meetingUrl)}</a>`) : '') +
           button(link, 'Open access') +
-          p('On site, scan the start QR code to check in and the end QR code at the end. We only record check-in and check-out times, your answers to control questions and your confirmation. No location.'),
+          p(
+            d.online
+              ? 'During the training, scan the start QR code in the presentation with your phone, and the end QR code at the end. We only record check-in and check-out times, your answers to control questions and your confirmation. No location.'
+              : 'On site, scan the start QR code to check in and the end QR code at the end. We only record check-in and check-out times, your answers to control questions and your confirmation. No location.',
+          ),
         personal(d.tenantName), 'en',
       ),
     };

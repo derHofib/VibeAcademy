@@ -1,4 +1,4 @@
-import { buildTerminPayload, defaultTerminValues, type TerminFormValues } from '../terminForm';
+import { applyTrainingDefaults, buildTerminPayload, defaultTerminValues, type TerminFormValues } from '../terminForm';
 
 const base = (): TerminFormValues => ({ ...defaultTerminValues(new Date(2026, 11, 4)), titel: 'Erste-Hilfe-Fortbildung', provider: 'Erste-Hilfe-Ausbildung Muster e. V.' });
 
@@ -34,5 +34,27 @@ describe('Termin anlegen – Anfrage', () => {
     const r = buildTerminPayload({ ...base(), typ: 'termin', trainingId: 't1', titel: '', trainerPersonId: 'p9' });
     expect(r).toMatchObject({ payload: { typ: 'termin', trainingId: 't1', trainerPersonId: 'p9' } });
     if ('payload' in r) expect(r.payload).not.toHaveProperty('provider');
+  });
+});
+
+describe('Termin anlegen – Live-Online (E-57)', () => {
+  const termin = (): TerminFormValues => ({ ...base(), typ: 'termin', trainingId: 't1', titel: '', ort: 'Raum 1' });
+
+  it('übernimmt Durchführung, Plattform und Link aus der Schulung', () => {
+    const v = applyTrainingDefaults(termin(), { default_delivery: 'live_online', default_platform: null, default_meeting_url: 'https://teams.microsoft.com/l/x' });
+    expect(v).toMatchObject({ delivery: 'live_online', platform: 'teams', meetingUrl: 'https://teams.microsoft.com/l/x' });
+    expect(applyTrainingDefaults(v, { default_delivery: 'praesenz' })).toMatchObject({ delivery: 'praesenz' });
+    // externe Live-Schulungen bleiben unberührt
+    expect(applyTrainingDefaults({ ...termin(), typ: 'live_extern' }, { default_delivery: 'live_online' }).delivery).toBe('praesenz');
+  });
+
+  it('Anfrage: Plattform und Link statt Ort; Link nur mit https', () => {
+    const r = buildTerminPayload({ ...termin(), delivery: 'live_online', platform: 'teams', meetingUrl: ' https://teams.microsoft.com/l/x ' });
+    expect(r).toMatchObject({ payload: { typ: 'termin', delivery: 'live_online', platform: 'teams', meetingUrl: 'https://teams.microsoft.com/l/x' } });
+    if ('payload' in r) expect(r.payload).not.toHaveProperty('ort');
+    expect(buildTerminPayload({ ...termin(), delivery: 'live_online', meetingUrl: 'http://x' })).toEqual({ errors: { meetingUrl: 'Bitte einen Link mit https:// angeben' } });
+    expect(buildTerminPayload(termin())).toMatchObject({ payload: { delivery: 'praesenz', ort: 'Raum 1' } });
+    const ext = buildTerminPayload(base());
+    if ('payload' in ext) expect(ext.payload).not.toHaveProperty('delivery');
   });
 });

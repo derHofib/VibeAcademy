@@ -39,7 +39,9 @@ describe('SecretBox (AES-256-GCM)', () => {
     expect(box.encrypt('whsec_geheim')).not.toBe(enc); // zufälliger IV
     expect(box.decrypt(enc)).toBe('whsec_geheim');
     const parts = enc.split(':');
-    parts[3] = Buffer.from('x' + Buffer.from(parts[3]!, 'base64url').toString('latin1').slice(1), 'latin1').toString('base64url');
+    const ct = Buffer.from(parts[3]!, 'base64url');
+    ct[0] = ct[0]! ^ 0x01; // ein Bit kippen – immer eine echte Änderung
+    parts[3] = ct.toString('base64url');
     expect(() => box.decrypt(parts.join(':'))).toThrow();
     expect(() => new SecretBox('n'.repeat(40)).decrypt(enc)).toThrow();
   });

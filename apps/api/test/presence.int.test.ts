@@ -623,3 +623,50 @@ describe('Zeitfenster abgelaufen ohne offizielles Ende (E-17)', () => {
     expect((await dozent.post(`/api/attendance/${k.attendanceId}/review`, { decision: 'akzeptiert' })).body.noteReview).toBe('akzeptiert');
   });
 });
+
+describe('Live-Online-Termin (Teams) mit QR-Codes für die Präsentation (E-57)', () => {
+  it('übernimmt die Vorgaben der Schulung, Einladung mit Besprechungslink, gedruckter Code funktioniert', async () => {
+    at('05:00:00', '2026-12-14');
+    const t = await dozent.post('/api/trainings', { titel: 'Datenschutz-Unterweisung', format: 'praesenz', defaultDelivery: 'live_online' });
+    expect(t.status).toBe(201);
+    expect((await dozent.patch(`/api/trainings/${t.body.id}`, { defaultPlatform: 'teams', defaultMeetingUrl: 'https://teams.microsoft.com/l/meetup-join/abc' })).status).toBe(200);
+    const listed = (await dozent.get('/api/trainings')).body.find((x: { id: string }) => x.id === t.body.id);
+    expect(listed).toMatchObject({ default_delivery: 'live_online', default_platform: 'teams', default_meeting_url: 'https://teams.microsoft.com/l/meetup-join/abc' });
+
+    // nur interne Termine kennen Präsenz/Live-Online; Link nur https
+    expect((await dozent.post('/api/runs/termin', { typ: 'live_extern', titel: 'X', delivery: 'live_online', startAt: '2026-12-14T09:00:00+01:00', endAt: '2026-12-14T10:00:00+01:00' })).status).toBe(400);
+    expect((await dozent.post('/api/runs/termin', { typ: 'termin', trainingId: t.body.id, meetingUrl: 'http://x', startAt: '2026-12-14T09:00:00+01:00', endAt: '2026-12-14T10:00:00+01:00' })).status).toBe(400);
+
+    const mia = await person('Mia Schulz', 'mia@example.org');
+    const r = await dozent.post('/api/runs/termin', {
+      typ: 'termin', trainingId: t.body.id, ort: 'wird ignoriert', startAt: '2026-12-14T09:00:00+01:00', endAt: '2026-12-14T10:00:00+01:00', personIds: [mia],
+    });
+    expect(r.status).toBe(201);
+    const runId = r.body.id as string;
+    const view = (await dozent.get(`/api/runs/${runId}/attendance`)).body.run;
+    expect(view).toMatchObject({ typ: 'termin', delivery: 'live_online', platform: 'teams', meetingUrl: 'https://teams.microsoft.com/l/meetup-join/abc', ort: null });
+    const list = (await dozent.get('/api/termine')).body.find((x: { id: string }) => x.id === runId);
+    expect(list).toMatchObject({ delivery: 'live_online', platform: 'teams' });
+
+    const m = await openLink('mia@example.org', 'Datenschutz-Unterweisung am 14.12.2026');
+    expect(m.mail.text).toContain('Live-Online · Microsoft Teams');
+    expect(m.mail.text).toContain('Online teilnehmen: https://teams.microsoft.com/l/meetup-join/abc');
+    expect(m.mail.text).toContain('QR-Code aus der Präsentation');
+
+    // Codes stehen sofort nach dem Anlegen bereit (Folie), gültig 30 min vor Beginn
+    const start = (await dozent.get(`/api/runs/${runId}/qr/print?kind=start`)).body;
+    const end = (await dozent.get(`/api/runs/${runId}/qr/print?kind=end`)).body;
+    expect(start).toMatchObject({ mode: 'gedruckt', kind: 'start', validWindow: { from: '2026-12-14T07:30:00.000Z', until: '2026-12-14T10:00:00.000Z' } });
+    expect(end.kind).toBe('end');
+    expect(start.url).toMatch(/\/q\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+    at('07:45:00', '2026-12-14');
+    expect((await m.client.post('/api/checkin', { token: start.url })).body.me).toMatchObject({ checkedIn: true, firstIn: '2026-12-14T07:45:00.000Z' });
+    at('08:58:00', '2026-12-14');
+    expect((await m.client.post('/api/checkout', { token: end.token })).status).toBe(200);
+    expect((await row(runId, 'Mia Schulz')).intervals[0]).toMatchObject({ inMethod: 'qr_start', outMethod: 'qr_end' });
+
+    // Präsenz bleibt Standard ohne Vorgabe
+    const p = await dozent.post('/api/runs/termin', { typ: 'termin', trainingId: t.body.id, delivery: 'praesenz', ort: 'Raum 2', startAt: '2026-12-15T09:00:00+01:00', endAt: '2026-12-15T10:00:00+01:00' });
+    expect((await dozent.get(`/api/runs/${p.body.id}/attendance`)).body.run).toMatchObject({ delivery: 'praesenz', platform: null, meetingUrl: null, ort: 'Raum 2' });
+  });
+});

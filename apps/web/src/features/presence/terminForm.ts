@@ -1,4 +1,5 @@
 /** Formular „Termin anlegen“ → Anfrage für POST /api/runs/termin (getestet in __tests__/terminForm.test.ts). */
+import type { Platform } from '@sn/shared';
 import { tl } from '@/i18n/live';
 import type { RunTyp } from '@/features/live/api';
 import { localDateTimeIso } from '@/features/live/time';
@@ -18,6 +19,10 @@ export interface TerminFormValues {
   sendMail: boolean;
   personIds: string[];
   orgUnitIds: string[];
+  /** nur interne Termine (E-57) */
+  delivery: 'praesenz' | 'live_online';
+  platform: Platform | '';
+  meetingUrl: string;
 }
 
 export interface TerminPayload {
@@ -34,6 +39,9 @@ export interface TerminPayload {
   personIds: string[];
   orgUnitIds: string[];
   sendMail: boolean;
+  delivery?: 'praesenz' | 'live_online';
+  platform?: Platform;
+  meetingUrl?: string;
 }
 
 export function defaultTerminValues(now = new Date()): TerminFormValues {
@@ -54,10 +62,28 @@ export function defaultTerminValues(now = new Date()): TerminFormValues {
     sendMail: true,
     personIds: [],
     orgUnitIds: [],
+    delivery: 'praesenz',
+    platform: '',
+    meetingUrl: '',
   };
 }
 
-export type TerminErrors = Partial<Record<'trainingId' | 'titel' | 'date' | 'end' | 'completenessPct', string>>;
+/** Vorgaben der gewählten Schulung übernehmen (Durchführung, Plattform, Link – E-49/E-57). */
+export function applyTrainingDefaults(
+  v: TerminFormValues,
+  t: { default_delivery?: string | null; default_platform?: string | null; default_meeting_url?: string | null } | undefined,
+): TerminFormValues {
+  if (!t || v.typ !== 'termin') return v;
+  const live = t.default_delivery === 'live_online';
+  return {
+    ...v,
+    delivery: live ? 'live_online' : 'praesenz',
+    platform: live ? ((t.default_platform as Platform | null) ?? 'teams') : v.platform,
+    meetingUrl: live ? (t.default_meeting_url ?? '') : v.meetingUrl,
+  };
+}
+
+export type TerminErrors = Partial<Record<'trainingId' | 'titel' | 'date' | 'end' | 'completenessPct' | 'meetingUrl', string>>;
 
 /** Prüft die Eingaben und baut die Anfrage; bei Fehlern `{ errors }`. */
 export function buildTerminPayload(v: TerminFormValues): { payload: TerminPayload } | { errors: TerminErrors } {
@@ -71,6 +97,8 @@ export function buildTerminPayload(v: TerminFormValues): { payload: TerminPayloa
   if (v.typ === 'live_extern' && !v.trainingId && v.titel.trim().length < 2) errors.titel = f.errTitle;
   const pct = Number(v.completenessPct);
   if (v.completenessPct.trim() && (!Number.isInteger(pct) || pct < 1 || pct > 100)) errors.completenessPct = '1–100';
+  const online = v.typ === 'termin' && v.delivery === 'live_online';
+  if (online && v.meetingUrl.trim() && !v.meetingUrl.trim().startsWith('https://')) errors.meetingUrl = f.errUrl;
   if (Object.keys(errors).length) return { errors };
   return {
     payload: {
@@ -80,7 +108,10 @@ export function buildTerminPayload(v: TerminFormValues): { payload: TerminPayloa
       ...(v.typ === 'live_extern' && v.provider.trim() ? { provider: v.provider.trim() } : {}),
       startAt: startAt!,
       endAt: endAt!,
-      ...(v.ort.trim() ? { ort: v.ort.trim() } : {}),
+      ...(v.ort.trim() && !online ? { ort: v.ort.trim() } : {}),
+      ...(v.typ === 'termin' ? { delivery: v.delivery } : {}),
+      ...(online && v.platform ? { platform: v.platform } : {}),
+      ...(online ? { meetingUrl: v.meetingUrl.trim() } : {}),
       ...(v.trainerPersonId ? { trainerPersonId: v.trainerPersonId } : {}),
       ...(v.completenessPct.trim() ? { completenessPct: pct } : {}),
       allowWalkIn: v.allowWalkIn,

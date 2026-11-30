@@ -50,6 +50,10 @@ export interface TrainingListItem {
   page_count: number | null;
   published_version_no: number | null;
   published_at: string | null;
+  /** Vorgaben für Termine (E-49) */
+  default_delivery?: string | null;
+  default_platform?: string | null;
+  default_meeting_url?: string | null;
 }
 
 export interface TrainingSettings {

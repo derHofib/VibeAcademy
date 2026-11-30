@@ -207,13 +207,16 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
   async createTermin(b: {
     typ: 'termin' | 'live_extern'; trainingId?: string | null; titel?: string | null; provider?: string | null; startAt: string; endAt: string;
     ort?: string | null; trainerPersonId?: string | null; qrMode?: 'rotierend' | 'statisch'; completenessPct?: number | null; allowWalkIn?: boolean;
+    delivery?: 'praesenz' | 'live_online' | null; platform?: string | null; meetingUrl?: string | null;
   }) {
     return this.db.tx(async (c) => {
-      let training: { id: string; titel: string; settings: unknown; version_id: string | null } | undefined;
+      let training:
+        | { id: string; titel: string; settings: unknown; version_id: string | null; default_delivery: string | null; default_platform: string | null; default_meeting_url: string | null }
+        | undefined;
       if (b.trainingId) {
         training = (
           await c.query(
-            `SELECT t.id, t.titel, t.settings,
+            `SELECT t.id, t.titel, t.settings, t.default_delivery, t.default_platform, t.default_meeting_url,
                     (SELECT v.id FROM training_version v WHERE v.training_id = t.id AND v.sprache = 'de' AND v.published_at IS NOT NULL ORDER BY v.version_no DESC LIMIT 1) AS version_id
                FROM training t WHERE t.id = $1 AND t.archived_at IS NULL`,
             [b.trainingId],
@@ -224,15 +227,23 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
         throw new BadRequestException('Für einen Präsenztermin bitte eine Schulung aus dem Katalog wählen');
       }
       const pct = b.completenessPct ?? (training ? parseSettings(training.settings).completenessPct : 90);
+      // E-57: interner Termin ist Präsenz oder Live-Online; ohne Angabe gilt die Vorgabe der Schulung.
+      const delivery = b.typ !== 'termin' ? null : (b.delivery ?? (training?.default_delivery === 'live_online' ? 'live_online' : 'praesenz'));
+      const live = delivery === 'live_online';
+      const platform = live ? (b.platform ?? training?.default_platform ?? null) : null;
+      const meetingUrl = live ? (b.meetingUrl !== undefined ? b.meetingUrl : (training?.default_meeting_url ?? null)) : null;
       const r = await c.query(
         `INSERT INTO run (training_id, training_version_id, typ, titel, start_at, end_at, ort, trainer_person_id, provider, qr_mode,
-                          completeness_pct, allow_walk_in, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'geplant') RETURNING id`,
-        [training?.id ?? null, training?.version_id ?? null, b.typ, b.titel?.trim() || null, b.startAt, b.endAt, b.ort ?? null,
-          b.trainerPersonId ?? null, b.provider ?? null, b.qrMode ?? 'rotierend', pct, b.allowWalkIn ?? true],
+                          completeness_pct, allow_walk_in, delivery, platform, meeting_url, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'geplant') RETURNING id`,
+        [training?.id ?? null, training?.version_id ?? null, b.typ, b.titel?.trim() || null, b.startAt, b.endAt, live ? null : (b.ort ?? null),
+          b.trainerPersonId ?? null, b.provider ?? null, b.qrMode ?? 'rotierend', pct, b.allowWalkIn ?? true, delivery, platform, meetingUrl],
       );
       const id = r.rows[0].id as string;
-      await this.audit.record(c, { entity: 'run', entityId: id, action: 'created', payload: { typ: b.typ, trainingId: training?.id ?? null, startAt: b.startAt, endAt: b.endAt } });
+      await this.audit.record(c, {
+        entity: 'run', entityId: id, action: 'created',
+        payload: { typ: b.typ, trainingId: training?.id ?? null, startAt: b.startAt, endAt: b.endAt, delivery, platform },
+      });
       return { id };
     });
   }
@@ -282,7 +293,10 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
       tenantId: run.tenant_id, channel: 'mail', recipient: p.email, template: 'termin-invitation',
       data: {
         personName: p.name, trainingTitle: run.titel, provider: run.provider, date: ddmmyyyy(run.start_at),
-        time: `${hhmm(run.start_at)}–${hhmm(run.end_at)}`, place: run.ort, tenantName: run.tenant_name, reminder: false,
+        time: `${hhmm(run.start_at)}–${hhmm(run.end_at)}`, tenantName: run.tenant_name, reminder: false,
+        ...(run.delivery === 'live_online'
+          ? { online: true, place: `Live-Online · ${PLATFORM_LABELS[run.platform as Platform] ?? 'Online-Besprechung'}`, meetingUrl: run.meeting_url }
+          : { place: run.ort }),
       },
       secret: { link },
     });
@@ -835,6 +849,9 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
       trainer: run.trainer_person_id ? { personId: run.trainer_person_id, name: run.trainer_name } : null,
       countersign: run.countersigned_at ? { at: run.countersigned_at, name: run.countersign_name, method: run.countersign_method } : null,
       tenantName: run.tenant_name,
+      delivery: run.delivery,
+      platform: run.platform,
+      meetingUrl: run.meeting_url,
       confirmText: ATTENDANCE_CONFIRM_TEXT,
       serverTime: this.clock.now(),
     };

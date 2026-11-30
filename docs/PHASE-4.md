@@ -25,6 +25,13 @@ Stand: 27.11.2026 · Branch `claude/great-sagan-5a78lf` · Plan 4.1–4.4 in `do
 - Fristen-Engine: automatisch „teilgenommen“, Erinnerung vorher/Vortag, Upload-Aufforderung, Eskalation.
 - Freigabe des Nachweises schließt die Buchung ab und aktualisiert die Pflichtmatrix; Sammelbescheinigung; Auswertung nach Kostenstelle und Person.
 
+### Nachtrag 30.11.2026: QR-Codes für Teams-Präsentationen (E-57)
+
+- „Termin anlegen“: Durchführung Präsenz / Live-Online mit Plattform und Besprechungslink (Vorgabe aus der Schulung).
+- Direkt nach dem Anlegen: Start- und Ende-Code als Folie (PNG 16:9), QR-PNG, SVG und Link für den Chat.
+- Einladung nennt bei Live-Online Plattform und Besprechungslink.
+- Screenshots: `docs/screenshots/phase-4/qr-praesentation/` (inkl. der erzeugten Folien).
+
 ## Migrationen
 
 | Nr. | Inhalt |

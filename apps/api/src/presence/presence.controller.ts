@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, BadRequestException } from '@nestjs/common';
 import { z } from 'zod';
+import { PLATFORMS } from '@sn/shared';
 import { Roles } from '../auth/decorators';
 import { ZodBody } from '../common/errors';
 import { AttendanceService } from './attendance.service';
@@ -16,6 +17,16 @@ const CreateTermin = z
     ort: z.string().trim().max(300).nullish(),
     trainerPersonId: z.uuid().nullish(),
     qrMode: z.enum(['rotierend', 'statisch']).default('rotierend'),
+    /** E-52/E-57: interner Termin vor Ort oder live online (Teams …); ohne Angabe gilt die Vorgabe der Schulung */
+    delivery: z.enum(['praesenz', 'live_online']).nullish(),
+    platform: z.enum(PLATFORMS).nullish(),
+    meetingUrl: z
+      .string()
+      .trim()
+      .max(1000)
+      .refine((v) => v === '' || v.startsWith('https://'), 'Bitte einen Link mit https:// angeben')
+      .transform((v) => v || null)
+      .nullish(),
     completenessPct: z.number().int().min(1).max(100).nullish(),
     allowWalkIn: z.boolean().default(true),
     personIds: z.array(z.uuid()).max(5000).default([]),
@@ -24,7 +35,8 @@ const CreateTermin = z
   })
   .refine((b) => Date.parse(b.endAt) > Date.parse(b.startAt), { message: 'Das Ende muss nach dem Beginn liegen', path: ['endAt'] })
   .refine((b) => b.trainingId || b.titel, { message: 'Bitte eine Schulung wählen oder einen Titel angeben', path: ['titel'] })
-  .refine((b) => b.typ === 'live_extern' || b.trainingId, { message: 'Für einen Präsenztermin bitte eine Schulung wählen', path: ['trainingId'] });
+  .refine((b) => b.typ === 'live_extern' || b.trainingId, { message: 'Für einen Präsenztermin bitte eine Schulung wählen', path: ['trainingId'] })
+  .refine((b) => b.typ === 'termin' || !b.delivery, { message: 'Präsenz/Live-Online gibt es nur für interne Termine', path: ['delivery'] });
 
 const Participants = z
   .object({
