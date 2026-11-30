@@ -32,6 +32,11 @@ Stand: 27.11.2026 · Branch `claude/great-sagan-5a78lf` · Plan 4.1–4.4 in `do
 - Einladung nennt bei Live-Online Plattform und Besprechungslink.
 - Screenshots: `docs/screenshots/phase-4/qr-praesentation/` (inkl. der erzeugten Folien).
 
+### Nachtrag 30.11.2026: Safari-PDF und Unterschrift ohne E-Mail (E-58)
+
+- Lese-Viewer und Belege laden PDF.js in der legacy-Variante; Safari zeigt die Seiten wieder an.
+- Unterschrift über den persönlichen Link, wenn die Schulung keine Bestätigung verlangt oder die Person keine E-Mail/kein Konto hat; im Nachweis vermerkt. Migration `023_signature_link.sql`.
+
 ## Migrationen
 
 | Nr. | Inhalt |

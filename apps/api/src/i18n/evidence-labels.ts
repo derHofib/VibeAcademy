@@ -107,6 +107,8 @@ export const EVIDENCE_LABELS: Record<Lang, EvidenceLabels> = {
     authMethods: {
       password: 'Passwort (Re-Auth)', otp_mail: 'Einmalcode per E-Mail', otp_sms: 'Einmalcode per SMS', sso: 'Single Sign-on (Step-up)',
       provider: 'Identifizierung beim Signaturanbieter',
+      link: 'Persönlicher Link (ohne Code, laut Schulungseinstellung)',
+      link_no_contact: 'Persönlicher Link (keine E-Mail hinterlegt)',
     },
     formats: { online: 'Online mit Wissenscheck', praesenz: 'Präsenz', hybrid: 'Hybrid', extern: 'Extern' },
     deviceUnknown: 'unbekannt',
@@ -173,6 +175,7 @@ export const EVIDENCE_LABELS: Record<Lang, EvidenceLabels> = {
     authMethods: {
       password: 'Password (re-authentication)', otp_mail: 'One-time code by e-mail', otp_sms: 'One-time code by SMS',
       sso: 'Single sign-on (step-up)', provider: 'Identification by the signature provider',
+      link: 'Personal link (no code, per training setting)', link_no_contact: 'Personal link (no e-mail on file)',
     },
     formats: { online: 'Online with knowledge check', praesenz: 'Classroom', hybrid: 'Hybrid', extern: 'External' },
     deviceUnknown: 'unknown',

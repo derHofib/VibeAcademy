@@ -1,20 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { ChevronLeft, ChevronRight, ExternalLink, FileX2, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { loadPdfjs } from '@/lib/pdfjs';
 import { tx } from '@/i18n/external';
 import type { OcrBox, ReceiptFileInfo } from './api';
 import { boxStyle, type FieldBox } from './model';
 
-/** PDF.js erst laden, wenn ein PDF-Beleg angezeigt wird (eigener Chunk, wie im Lese-Viewer). */
-let pdfjsPromise: Promise<typeof import('pdfjs-dist')> | null = null;
-function loadPdfjs() {
-  pdfjsPromise ??= import('pdfjs-dist').then((m) => {
-    m.GlobalWorkerOptions.workerSrc = workerUrl;
-    return m;
-  });
-  return pdfjsPromise;
-}
 
 export interface OverlayBox {
   key: string;

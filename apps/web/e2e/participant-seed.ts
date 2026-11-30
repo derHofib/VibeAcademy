@@ -62,6 +62,8 @@ export interface SeedOptions {
   quizQuestionCount?: number;
   /** Anzahl Einladungen (Personen) */
   people?: number;
+  /** Personen ohne E-Mail-Adresse anlegen (Unterschrift über den persönlichen Link, E-58) */
+  withoutEmail?: boolean;
 }
 
 /** Legt Dozent, Schulung (mit Kapiteln) und Einladungen an; liefert je Person Token + Einladungs-ID. */
@@ -81,11 +83,11 @@ export async function seedParticipantTraining(opts: SeedOptions = {}): Promise<S
   }
   const people = Array.from({ length: opts.people ?? 1 }, (_, i) => ({
     name: ['Lea Wagner', 'Anna Schulz', 'Tobias Meier', 'Kai Neumann'][i % 4]!,
-    email: `teilnehmer-${suffix}-${i}@example.org`,
+    email: opts.withoutEmail ? '' : `teilnehmer-${suffix}-${i}@example.org`,
   }));
   const personIds: string[] = [];
   for (const [i, p] of people.entries()) {
-    personIds.push((await api.call<{ id: string }>('POST', '/persons', { ...p, personalnr: `E2E-${suffix}-${i}` })).id);
+    personIds.push((await api.call<{ id: string }>('POST', '/persons', { name: p.name, ...(p.email ? { email: p.email } : {}), personalnr: `E2E-${suffix}-${i}` })).id);
   }
   const trainingTitle = 'Sicherheitsunterweisung 2026';
   const t = await api.call<{ id: string }>('POST', '/trainings', {

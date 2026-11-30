@@ -208,6 +208,7 @@ export const tpEn: ParticipantStrings = {
     codeResend: 'Send code again',
     codeSent: 'The code is on its way – please check your inbox.',
     codePlaceholder: '6-digit code',
+    viaLinkNoContact: 'No e-mail address is stored for you. You sign via your personal link – this is noted on the record.',
     noAuth: 'No e-mail address is stored for you. Please contact the person in charge.',
     missing: (items: string[]) => `Still missing: ${items.join(', ')}`,
     missingConfirm: 'tick the confirmation',

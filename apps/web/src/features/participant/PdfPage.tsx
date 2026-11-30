@@ -1,20 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { Loader2, Lock } from 'lucide-react';
 import { ApiError, get } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { loadPdfjs } from '@/lib/pdfjs';
 import { tp } from '@/i18n/participant';
 
-/** PDF.js wird erst beim Lesen geladen (eigener Chunk). */
-let pdfjsPromise: Promise<typeof import('pdfjs-dist')> | null = null;
-function loadPdfjs() {
-  pdfjsPromise ??= import('pdfjs-dist').then((m) => {
-    m.GlobalWorkerOptions.workerSrc = workerUrl;
-    return m;
-  });
-  return pdfjsPromise;
-}
 
 const A4_RATIO = 842 / 595;
 

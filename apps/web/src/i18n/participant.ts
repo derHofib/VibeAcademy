@@ -215,6 +215,7 @@ export const tpDe = {
     codeResend: 'Code erneut senden',
     codeSent: 'Code ist unterwegs – bitte in deinem Postfach nachsehen.',
     codePlaceholder: '6-stelliger Code',
+    viaLinkNoContact: 'Für dich ist keine E-Mail-Adresse hinterlegt. Du unterschreibst über deinen persönlichen Link – das wird im Nachweis vermerkt.',
     noAuth: 'Für dich ist keine E-Mail-Adresse hinterlegt. Bitte wende dich an die verantwortliche Person.',
     missing: (items: string[]) => `Noch offen: ${items.join(', ')}`,
     missingConfirm: 'Bestätigung ankreuzen',

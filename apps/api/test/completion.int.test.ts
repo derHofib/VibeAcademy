@@ -187,3 +187,53 @@ describe('Unterschrift und versiegelter Nachweis', () => {
     expect(actions).toEqual(expect.arrayContaining(['invitation.link_opened', 'read_session.started', 'invitation.reading_completed', 'quiz_attempt.passed', 'signature.signed', 'evidence.created']));
   });
 });
+
+describe('Unterschrift über den persönlichen Link (E-58)', () => {
+  /** Person ohne E-Mail einladen; Link holt die Verwaltung (Kopieren/Drucken). */
+  async function withoutEmail(tId: string, name: string) {
+    const runId = (await dozent.post('/api/runs', { trainingId: tId })).body.id as string;
+    const personId = (await dozent.post('/api/persons', { name })).body.id as string;
+    await dozent.post(`/api/runs/${runId}/invite`, { personIds: [personId] });
+    const inv = (await h.db.admin.query('SELECT id FROM invitation WHERE run_id = $1 AND person_id = $2', [runId, personId])).rows[0].id as string;
+    const { link } = (await dozent.post(`/api/invitations/${inv}/link`)).body;
+    const participant = await h.agent();
+    const open = await participant.post('/api/participant/session', { token: /\/s\/([A-Za-z0-9_-]+)/.exec(link)![1] });
+    return { participant, invitationId: open.body.invitationId as string };
+  }
+  const sign = (p: Client, id: string, sha: string, extra: Record<string, unknown> = {}) =>
+    p.post(`/api/me/invitations/${id}/signature`, { confirmed: true, confirmTextSha256: sha, strokes: [[{ x: 1, y: 2 }, { x: 5, y: 9 }]], imagePng: PNG, ...extra });
+
+  it('ohne E-Mail und ohne Konto: Unterschrift ohne Code, im Nachweis vermerkt', async () => {
+    const x = await withoutEmail(trainingId, 'Ana Petrović');
+    const info = (await x.participant.get(`/api/me/invitations/${x.invitationId}/signature`)).body;
+    expect(info).toMatchObject({ authMethods: [], stepUpRequired: false, linkReason: 'no_contact' });
+    await readAll(x.participant, x.invitationId);
+    await doQuiz(x.participant, x.invitationId);
+    const signed = await sign(x.participant, x.invitationId, info.confirmTextSha256);
+    expect(signed.status).toBe(201);
+    const row = (await h.db.admin.query('SELECT auth_method FROM signature WHERE invitation_id = $1', [x.invitationId])).rows[0];
+    expect(row.auth_method).toBe('link_no_contact');
+    await waitFor(async () => (await x.participant.get(`/api/me/invitations/${x.invitationId}/evidence`)).body.status === 'erzeugt', 30000);
+    const pdf = (await x.participant.http.get(`/api/me/invitations/${x.invitationId}/evidence/pdf`).buffer(true).parse(binary)).body as Buffer;
+    const text = (await pdfText(pdf)).replace(/\s/g, '').toLowerCase();
+    expect(text).toContain('PersönlicherLink(keineE-Mailhinterlegt)'.toLowerCase());
+  });
+
+  it('mit E-Mail bleibt der Code Pflicht; Einstellung „Bestätigung verlangen“ aus → Link für alle', async () => {
+    const withMail = await invitedParticipant(h, dozent, trainingId, { name: 'Ben Krause', email: 'ben@example.org' });
+    const info = (await withMail.participant.get(`/api/me/invitations/${withMail.invitationId}/signature`)).body;
+    expect(info).toMatchObject({ authMethods: ['otp_mail'], stepUpRequired: true, linkReason: null });
+    await readAll(withMail.participant, withMail.invitationId);
+    await doQuiz(withMail.participant, withMail.invitationId);
+    expect((await sign(withMail.participant, withMail.invitationId, info.confirmTextSha256)).status).toBe(401);
+
+    const { trainingId: relaxed } = await publishedTraining(dozent, { wordsPerPage: [100, 0, 50], questions: 5, settings: { quizQuestionCount: 5, requireStepUp: false } });
+    const y = await invitedParticipant(h, dozent, relaxed, { name: 'Cem Yıldız', email: 'cem@example.org' });
+    const info2 = (await y.participant.get(`/api/me/invitations/${y.invitationId}/signature`)).body;
+    expect(info2).toMatchObject({ stepUpRequired: false, linkReason: 'setting' });
+    await readAll(y.participant, y.invitationId);
+    await doQuiz(y.participant, y.invitationId);
+    expect((await sign(y.participant, y.invitationId, info2.confirmTextSha256)).status).toBe(201);
+    expect((await h.db.admin.query('SELECT auth_method FROM signature WHERE invitation_id = $1', [y.invitationId])).rows[0].auth_method).toBe('link');
+  });
+});

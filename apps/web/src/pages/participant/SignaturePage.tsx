@@ -110,10 +110,12 @@ function SignForm({
 
   // E-36: Step-up per Firmenkonto (bei „nur SSO“ ohne Passwort)
   const sso = useSsoStepUp(id);
-  const usePassword = info.authMethods.includes('password') && !sso.required && !sso.ticket;
-  const useOtp = !info.authMethods.includes('password') && info.authMethods.includes('otp_mail') && !sso.ticket;
+  // E-58: ohne Bestätigung über den persönlichen Link (Einstellung aus bzw. weder E-Mail noch Konto)
+  const viaLink = info.stepUpRequired === false;
+  const usePassword = !viaLink && info.authMethods.includes('password') && !sso.required && !sso.ticket;
+  const useOtp = !viaLink && !info.authMethods.includes('password') && info.authMethods.includes('otp_mail') && !sso.ticket;
   const signed = points >= MIN_SIGNATURE_POINTS;
-  const authOk = sso.ticket ? true : usePassword ? password.length > 0 : useOtp ? /^\d{6}$/.test(code) : false;
+  const authOk = viaLink || sso.ticket ? true : usePassword ? password.length > 0 : useOtp ? /^\d{6}$/.test(code) : false;
   const ready = info.ready && agree && signed && authOk;
   const missing = [
     ...(agree ? [] : [tp.sign.missingConfirm]),
@@ -163,12 +165,16 @@ function SignForm({
     try {
       // Hash des angezeigten Textes – der Server prüft, ob er zur Version passt
       const confirmTextSha256 = await sha256Hex(info.confirmText);
-      const { stepUpToken } = await post<{ stepUpToken: string }>(
-        `/me/invitations/${id}/step-up`,
-        sso.ticket ? { ssoTicket: sso.ticket } : usePassword ? { password } : { code },
-      );
+      const stepUpToken = viaLink
+        ? undefined
+        : (
+            await post<{ stepUpToken: string }>(
+              `/me/invitations/${id}/step-up`,
+              sso.ticket ? { ssoTicket: sso.ticket } : usePassword ? { password } : { code },
+            )
+          ).stepUpToken;
       const r = await post<{ verifyCode: string; nachweisNr: string; signedAt: string }>(`/me/invitations/${id}/signature`, {
-        stepUpToken,
+        ...(stepUpToken ? { stepUpToken } : {}),
         confirmed: true,
         confirmTextSha256,
         strokes: pad.current.strokes(),
@@ -216,7 +222,7 @@ function SignForm({
           {info.confirmText}
         </label>
       </Card>
-      <SsoStepUpBlock sso={sso} passwordAlternative={usePassword} />
+      {!viaLink && <SsoStepUpBlock sso={sso} passwordAlternative={usePassword} />}
       <SignatureField ref={pad} caption={start.personName} onChange={setPoints} />
       {usePassword && (
         <div className="flex flex-col gap-1.5 px-1">
@@ -274,7 +280,12 @@ function SignForm({
           )}
         </div>
       )}
-      {!usePassword && !useOtp && !sso.available && <Panel tone="warn">{tp.sign.noAuth}</Panel>}
+      {viaLink && info.linkReason === 'no_contact' && (
+        <Panel tone="accent" data-testid="unterschrift-ueber-link">
+          {tp.sign.viaLinkNoContact}
+        </Panel>
+      )}
+      {!viaLink && !usePassword && !useOtp && !sso.available && <Panel tone="warn">{tp.sign.noAuth}</Panel>}
     </ParticipantLayout>
   );
 }

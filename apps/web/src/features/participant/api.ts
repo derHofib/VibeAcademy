@@ -129,6 +129,9 @@ export interface SignatureInfo {
   signedAt: string | null;
   verifyCode: string | null;
   authMethods: Array<'password' | 'otp_mail'>;
+  /** E-58: false = Unterschrift über den persönlichen Link ohne Code/Passwort */
+  stepUpRequired?: boolean;
+  linkReason?: 'setting' | 'no_contact' | null;
   /** E-40: Niveau; bei FES/QES unterschreibt der Teilnehmer beim Anbieter */
   level?: SignatureLevel;
   provider?: { name: string; label: string; test: boolean } | null;

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, Inject, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, Inject, NotFoundException, Param, ParseUUIDPipe, Post, UnauthorizedException } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import { ParticipantRoute } from '../auth/decorators';
@@ -18,12 +18,23 @@ import { WebhookEmitter } from '../webhooks/webhook-emitter';
 const MAX_PNG_BYTES = 300 * 1024;
 const Point = z.object({ x: z.number().finite(), y: z.number().finite(), t: z.number().finite().optional() });
 const SignBody = z.object({
-  stepUpToken: z.string().min(20).max(100),
+  /** Pflicht, wenn die Schulung eine Bestätigung verlangt und die Person per E-Mail oder Konto erreichbar ist (E-58) */
+  stepUpToken: z.string().min(20).max(100).optional(),
   confirmed: z.literal(true, { error: 'Bitte den Bestätigungstext ankreuzen' }),
   confirmTextSha256: z.string().regex(/^[0-9a-f]{64}$/),
   strokes: z.array(z.array(Point).min(1).max(5000)).min(1, 'Bitte unterschreiben').max(200),
   imagePng: z.string().regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/, 'Unterschriftsbild fehlt').max(MAX_PNG_BYTES * 1.4),
 });
+
+/**
+ * E-58: Ohne Step-up wird über den persönlichen Link unterschrieben – wenn die Schulung keine Bestätigung verlangt
+ * ('link') oder die Person weder E-Mail noch Konto hat und daher keinen Code empfangen kann ('link_no_contact').
+ * `null` = Bestätigung per Code/Passwort/SSO ist Pflicht.
+ */
+export function linkMethod(requireStepUp: boolean, hasAccount: boolean, hasEmail: boolean): 'link' | 'link_no_contact' | null {
+  if (!requireStepUp) return 'link';
+  return hasAccount || hasEmail ? null : 'link_no_contact';
+}
 
 /** Bestätigung und Unterschrift (SPEZIFIKATION 4.3, E-08). Danach unveränderlich, Nachweis-PDF wird erzeugt. */
 @Controller('me/invitations/:id/signature')
@@ -57,6 +68,7 @@ export class SignatureController {
       ).rows[0];
       if (!r) throw new NotFoundException('Einladung nicht gefunden');
       const pagesComplete = !['offen', 'geoeffnet', 'ueberfaellig'].includes(r.status);
+      const link = linkMethod(parseSettings(r.settings).requireStepUp, !!p.accountId, r.has_email);
       const quizPassed = ['bestanden', 'bestaetigt'].includes(r.status);
       return {
         confirmText: r.confirm_text,
@@ -66,6 +78,9 @@ export class SignatureController {
         signedAt: r.signed_at,
         verifyCode: r.verify_code,
         authMethods: [...(p.accountId ? ['password'] : []), ...(r.has_email ? ['otp_mail'] : [])],
+        // E-58: ohne zusätzliche Bestätigung über den persönlichen Link (Einstellung aus bzw. keine E-Mail/kein Konto)
+        stepUpRequired: link === null,
+        linkReason: link === 'link' ? 'setting' : link === 'link_no_contact' ? 'no_contact' : null,
         // E-40: Signaturniveau der Schulung; bei FES/QES Weiterleitung zum Anbieter statt Unterschriftsfeld
         ...this.providers.levelInfo(r.signed_typ ?? parseSettings(r.settings).signatureLevel),
       };
@@ -81,7 +96,8 @@ export class SignatureController {
     // Vorbedingungen zuerst prüfen, damit ein Step-up-Token nicht unnötig verbraucht wird.
     const pre = await this.participants.read(p, async (c) =>
       (await c.query(
-        `SELECT i.status, coalesce(v.confirm_text, t.confirm_text) AS confirm_text, v.sha256 AS document_sha256, coalesce(r.settings_snapshot, t.settings) AS settings
+        `SELECT i.status, coalesce(v.confirm_text, t.confirm_text) AS confirm_text, v.sha256 AS document_sha256, coalesce(r.settings_snapshot, t.settings) AS settings,
+                (SELECT p.email IS NOT NULL FROM person p WHERE p.id = i.person_id) AS has_email
            FROM invitation i JOIN run r ON r.id = i.run_id JOIN training t ON t.id = r.training_id
            JOIN training_version v ON v.id = coalesce(i.training_version_id, r.training_version_id) WHERE i.id = $1`,
         [id],
@@ -94,7 +110,11 @@ export class SignatureController {
     if (parseSettings(pre.settings).signatureLevel !== 'ees') {
       throw new ConflictException({ code: 'anbieter', message: 'Für diese Schulung wird beim Signaturanbieter unterschrieben.' });
     }
-    const method = await this.stepUp.consume(b.stepUpToken, { subject: personSubject(p.personId), purpose: signaturePurpose(id) });
+    const link = linkMethod(parseSettings(pre.settings).requireStepUp, !!p.accountId, pre.has_email);
+    let method: string;
+    if (b.stepUpToken) method = await this.stepUp.consume(b.stepUpToken, { subject: personSubject(p.personId), purpose: signaturePurpose(id) });
+    else if (link) method = link;
+    else throw new UnauthorizedException('Bitte die Unterschrift mit Code oder Passwort bestätigen');
     const now = this.clock.now();
     const req = currentRequest();
     const imageKey = `signatures/${p.tenantId}/${id}.png`;
