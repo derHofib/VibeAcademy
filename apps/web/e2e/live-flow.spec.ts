@@ -95,8 +95,14 @@ test('Externe Live-Schulung: anlegen, einchecken, Kontrollfrage, Fragen, Vermerk
   await dlg.getByLabel('Schulung aus dem Katalog').selectOption(seed.trainingId);
   await dlg.getByLabel('Titel', { exact: true }).fill('Erste-Hilfe-Fortbildung');
   await dlg.getByLabel('Anbieter', { exact: true }).fill('Erste-Hilfe-Ausbildung Muster e. V.');
-  const from = berlinTime(-1);
-  const until = berlinTime(119);
+  // Das Formular kennt nur Termine an einem Tag: läuft „jetzt + 2 h“ über Mitternacht, beginnt der Termin früher
+  // (Ende 23:59). In den letzten Minuten vor Mitternacht reicht die Zeit für den Ablauf nicht.
+  const [h, m] = berlinTime(0).time.split(':').map(Number) as [number, number];
+  const minsToMidnight = 24 * 60 - (h * 60 + m);
+  test.skip(minsToMidnight <= 10, 'Ablauf braucht einige Minuten vor Mitternacht (Berlin)');
+  const startOffset = Math.min(-1, minsToMidnight - 1 - 120);
+  const from = berlinTime(startOffset);
+  const until = berlinTime(startOffset + 120);
   await dlg.getByLabel('Datum', { exact: true }).fill(from.date);
   await dlg.getByLabel('Beginn', { exact: true }).fill(from.time);
   await dlg.getByLabel('Ende', { exact: true }).fill(until.time);
