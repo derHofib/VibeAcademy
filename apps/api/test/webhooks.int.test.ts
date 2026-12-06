@@ -221,7 +221,7 @@ describe('Wiederholung, Backoff, Abschalten', () => {
     const r = await request(h.app.getHttpServer())
       .post('/api/v1/external-records')
       .set('authorization', `Bearer ${key}`)
-      .send({ personIds: [personId], title: 'Staplerschein', heldOn: addDays(berlinDate(new Date()), -1) });
+      .send({ personIds: [personId], title: 'Staplerschein', heldOn: addDays(berlinDate(clock.now()), -1) });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     return r.body.records[0].id as string;
   };
@@ -252,7 +252,7 @@ describe('Wiederholung, Backoff, Abschalten', () => {
     const ep = await endpoint(dozent, '/down', ['external_record.approved']);
     // Erfassung über die Verwaltung (Cookie-Sitzung) – ebenfalls Ereignis external_record.approved
     const personId = (await dozent.post('/api/persons', { name: 'Dieter Down' })).body.id;
-    const cap = await dozent.post('/api/external-records', { personIds: [personId], freeTitle: 'Brandschutzhelfer', heldOn: addDays(berlinDate(new Date()), -1) });
+    const cap = await dozent.post('/api/external-records', { personIds: [personId], freeTitle: 'Brandschutzhelfer', heldOn: addDays(berlinDate(clock.now()), -1) });
     expect(cap.status, JSON.stringify(cap.body)).toBe(201);
     const ws = await waitFor(async () => {
       const e = (await dozent.get(`/api/integrations/webhooks/${ep.id}`)).body;
@@ -337,7 +337,7 @@ describe('Webhooks über die API und Mandantentrennung', () => {
     expect((await dozent.get(`/api/integrations/webhooks/${b.id}/deliveries`)).status).toBe(404);
     // weiteres Ereignis in A
     const personId = (await dozent.post('/api/persons', { name: 'Tina Trennung' })).body.id;
-    await dozent.post('/api/external-records', { personIds: [personId], freeTitle: 'Kurs', heldOn: addDays(berlinDate(new Date()), -1) });
+    await dozent.post('/api/external-records', { personIds: [personId], freeTitle: 'Kurs', heldOn: addDays(berlinDate(clock.now()), -1) });
     await waitFor(async () => eventsOn('/ok', 'external_record.approved').length >= 3);
     await new Promise((r) => setTimeout(r, 300));
     expect(hitsOn('/tenant-b')).toEqual([]);
