@@ -4,6 +4,7 @@ import { hasRole } from '@/features/auth/session';
 import type { DashboardCompliance } from '@/features/matrix/api';
 import { NachweismappeSheet } from '@/features/matrix/NachweismappeSheet';
 import { tx } from '@/i18n/external';
+import { tl } from '@/i18n/live';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -33,6 +34,57 @@ import {
 } from '@/features/admin/components/common';
 import { canManage } from '@/features/auth/session';
 import { useAdminMe } from '@/features/admin/hooks';
+import { livePath, liveKeys, type TerminListItem } from '@/features/live/api';
+import { dateDe, hm, weekdayDe } from '@/features/live/time';
+
+/** Kommende und laufende Termine (max. 3) – Einstieg in die Trainer-Ansicht direkt vom Dashboard. */
+function upcomingTermine(list: TerminListItem[], nowMs = Date.now()): TerminListItem[] {
+  return list
+    .filter((r) => r.status === 'laeuft' || (r.status === 'geplant' && !r.backdated_at && new Date(r.end_at).getTime() > nowMs))
+    .sort((a, b) => Number(b.status === 'laeuft') - Number(a.status === 'laeuft') || a.start_at.localeCompare(b.start_at))
+    .slice(0, 3);
+}
+
+function UpcomingTermine() {
+  const list = useQuery({ queryKey: liveKeys.termine, queryFn: () => get<TerminListItem[]>('/termine'), staleTime: 30_000 });
+  const items = list.data ? upcomingTermine(list.data) : [];
+  const today = new Date().toDateString();
+  if (list.isPending) return <Loading />;
+  if (!items.length)
+    return (
+      <div className="flex items-center gap-3.5 text-[14px] text-muted">
+        <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-input bg-accent-soft text-accent-text">
+          <CalendarDays className="size-5" />
+        </span>
+        {t.upcomingEmpty}
+      </div>
+    );
+  return (
+    <div className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-2">
+        {items.map((r) => (
+          <li key={r.id}>
+            <Link
+              to={livePath.organizer(r.id)}
+              className="flex items-center gap-3 rounded-box bg-[#F8F9FC] px-3.5 py-3 transition-colors hover:bg-accent-soft/60"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14.5px] font-semibold text-ink">{r.titel}</span>
+                <span className="block text-[13px] text-muted tabular-nums">
+                  {new Date(r.start_at).toDateString() === today ? t.upcomingToday : `${weekdayDe(r.start_at)} ${dateDe(r.start_at)}`} · {hm(r.start_at)}–{hm(r.end_at)}
+                </span>
+              </span>
+              {r.status === 'laeuft' ? <StatusChip tone="success">{tl.runStatus.laeuft}</StatusChip> : <span className="text-[13px] font-semibold text-accent-text">{t.upcomingOpen}</span>}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Link to="/verwaltung/termine" className="self-start px-1 text-[13.5px] font-semibold text-accent-text underline-offset-4 hover:underline">
+        {t.upcomingAll}
+      </Link>
+    </div>
+  );
+}
 
 const t = adm.dashboard;
 
@@ -100,7 +152,7 @@ function FirstSteps({ manage }: { manage: boolean }) {
           manage && (
             <div className="flex flex-wrap justify-center gap-2.5">
               <Button asChild>
-                <Link to="/verwaltung/schulungen/neu">
+                <Link to="/verwaltung/neu">
                   <Plus aria-hidden="true" className="size-[18px]" />
                   {t.emptyTitle}
                 </Link>
@@ -188,7 +240,7 @@ export default function DashboardPage() {
             )}
             {manage && (
               <Button asChild>
-                <Link to="/verwaltung/schulungen/neu">
+                <Link to="/verwaltung/neu">
                   <Plus aria-hidden="true" className="size-[18px]" />
                   {t.newTraining}
                 </Link>
@@ -334,15 +386,7 @@ export default function DashboardPage() {
                 <CardHeader>
                   <CardTitle>{t.upcoming}</CardTitle>
                 </CardHeader>
-                <div className="flex items-center gap-3.5 text-[14px] text-muted">
-                  <span
-                    aria-hidden="true"
-                    className="flex size-12 shrink-0 items-center justify-center rounded-input bg-accent-soft text-accent-text"
-                  >
-                    <CalendarDays className="size-5" />
-                  </span>
-                  {t.upcomingEmpty}
-                </div>
+                <UpcomingTermine />
               </Card>
             </div>
           </div>

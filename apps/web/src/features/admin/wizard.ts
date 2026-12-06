@@ -1,12 +1,12 @@
 /**
  * Schritt-Logik des Assistenten „Schulung anlegen“ (Screen 2) – reine Funktionen.
- * Schritte: 1 Grunddaten · 2 Dokument & Regeln · 3 Zielgruppe · 4 Prüfen & einladen.
+ * Schritte: 1 Grunddaten · 2 Dokument · 3 Regeln & Quiz · 4 Zielgruppe · 5 Prüfen & einladen.
  */
 import type { ChangeKind, OrgUnit, Person, Training, TrainingVersion, TrainingVersionSummary } from './api';
 import { adm } from '@/i18n/admin';
 
-export type WizardStep = 1 | 2 | 3 | 4;
-export const WIZARD_STEPS: WizardStep[] = [1, 2, 3, 4];
+export type WizardStep = 1 | 2 | 3 | 4 | 5;
+export const WIZARD_STEPS: WizardStep[] = [1, 2, 3, 4, 5];
 
 export interface WizardState {
   training: Pick<Training, 'id' | 'quizRequired'> | null;
@@ -20,22 +20,39 @@ export interface WizardState {
   selectedOrgUnits: number;
 }
 
+/** Was fehlt noch bis zum Einladen – je Eintrag der Schritt, in dem es sich erledigen lässt. */
+export interface OpenItem {
+  text: string;
+  step: WizardStep;
+}
+
+/** Alle offenen Punkte in Reihenfolge der Schritte (für „Noch offen“ in der Leiste). */
+export function openItems(s: WizardState): OpenItem[] {
+  const g = adm.wizard.guards;
+  if (!s.training) return [{ text: g.saveBasics, step: 1 }];
+  const out: OpenItem[] = [];
+  const v = s.version;
+  if (!v) out.push({ text: g.uploadPdf, step: 2 });
+  else if (v.status === 'hochgeladen' || v.status === 'analyse') out.push({ text: g.analysisRunning, step: 2 });
+  else if (v.status === 'fehler' && !s.hasPublished) out.push({ text: g.analysisFailed, step: 2 });
+  if (v && !v.publishedAt && v.versionNo >= 2 && !s.changeKind) out.push({ text: g.changeKind, step: 2 });
+  if (s.training.quizRequired && s.activeQuestions < 1) out.push({ text: g.questions, step: 3 });
+  if (s.selectedPersons + s.selectedOrgUnits === 0) out.push({ text: g.audience, step: 4 });
+  return out;
+}
+
+/** Warum der Schritt (noch) nicht erreichbar ist, und wo es sich beheben lässt – sonst null. */
+export function blockerInfo(step: WizardStep, s: WizardState): OpenItem | null {
+  if (step === 1) return null;
+  // Schritt 2/3 brauchen nur gespeicherte Grunddaten, Zielgruppe zusätzlich ein Dokument (+ Quiz/Änderungsart),
+  // Einladen zusätzlich eine Zielgruppe
+  const needed = (i: OpenItem) => i.step === 1 || (step >= 4 && i.step < 4) || (step >= 5 && i.step === 4);
+  return openItems(s).find(needed) ?? null;
+}
+
 /** Liefert den deutschen Grund, warum der Schritt (noch) nicht erreichbar ist, sonst null. */
 export function stepBlocker(step: WizardStep, s: WizardState): string | null {
-  const g = adm.wizard.guards;
-  if (step === 1) return null;
-  if (!s.training) return g.saveBasics;
-  if (step === 2) return null;
-  // ab Schritt 3: ein lesbares Dokument
-  const v = s.version;
-  if (!v) return g.uploadPdf;
-  if (v.status === 'hochgeladen' || v.status === 'analyse') return g.analysisRunning;
-  if (v.status === 'fehler') return s.hasPublished ? null : g.analysisFailed;
-  if (s.training.quizRequired && s.activeQuestions < 1) return g.questions;
-  if (!v.publishedAt && v.versionNo >= 2 && !s.changeKind) return g.changeKind;
-  if (step === 3) return null;
-  if (s.selectedPersons + s.selectedOrgUnits === 0) return g.audience;
-  return null;
+  return blockerInfo(step, s)?.text ?? null;
 }
 
 /** Höchster Schritt, der erreichbar ist. */
@@ -50,7 +67,7 @@ export function maxReachableStep(s: WizardState): WizardStep {
 
 export function parseStep(raw: string | null): WizardStep {
   const n = Number(raw);
-  return n === 2 || n === 3 || n === 4 ? n : 1;
+  return n === 2 || n === 3 || n === 4 || n === 5 ? n : 1;
 }
 
 /** Neueste Version, an der gearbeitet wird. */

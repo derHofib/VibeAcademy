@@ -7,11 +7,14 @@ import { livePath } from '@/features/live/api';
 import { useOrganizerLive } from '@/features/live/organizer/useOrganizerLive';
 import { LiveOrganizerView } from '@/features/live/organizer/LiveOrganizerView';
 import { PresenceOrganizerView } from '@/features/presence/PresenceOrganizerView';
+import { useWakeLock } from '@/hooks/useWakeLock';
 
 function OrganizerLive() {
   const { id = '' } = useParams();
   const [params] = useSearchParams();
   const live = useOrganizerLive(id);
+  // Während der Schulung soll der Laptop am Pult nicht in den Ruhezustand gehen
+  useWakeLock(!!live.data && live.data.run.status !== 'beendet');
   if (live.isError)
     return (
       <div className="min-h-dvh bg-bg p-6">

@@ -34,7 +34,7 @@ const MY_EVIDENCE_NAV = ADMIN_NAV.filter((i) => i.to === '/konto');
 
 /** Durchführungen und Nachweise gehören fachlich zu „Schulungen“. */
 export function navPathFor(pathname: string): string {
-  if (pathname.startsWith('/verwaltung/durchfuehrungen') || pathname.startsWith('/verwaltung/nachweise')) {
+  if (pathname.startsWith('/verwaltung/durchfuehrungen') || pathname.startsWith('/verwaltung/nachweise') || pathname === '/verwaltung/neu') {
     return '/verwaltung/schulungen';
   }
   return pathname;

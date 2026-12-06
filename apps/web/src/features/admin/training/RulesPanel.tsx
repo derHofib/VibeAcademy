@@ -1,8 +1,9 @@
-import { useEffect, useImperativeHandle, useState, type ComponentProps, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type ComponentProps, type Ref } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { patch } from '@/lib/api';
 import { adm } from '@/i18n/admin';
-import { Button, Card, CardTitle, CheckboxField, Field, Input, Select } from '@/components/ui';
+import { Check } from 'lucide-react';
+import { Button, Card, CardTitle, CheckboxField, Field, Input, Panel, Select, StatusChip } from '@/components/ui';
 import { qk, type Training, type TrainingSettings } from '../api';
 import { formatDecimal, parseDecimal } from '../format';
 import { errorMessage } from '../components/common';
@@ -133,7 +134,8 @@ export function RulesPanel({
   activeQuestions: number;
   disabled?: boolean;
   ref?: Ref<RulesPanelHandle>;
-  onSaved?: (msg: string) => void;
+  /** `auto`: automatisch gespeichert (ohne Hinweismeldung) */
+  onSaved?: (msg: string, auto?: boolean) => void;
 }) {
   const qc = useQueryClient();
   const [draft, setDraft] = useState<Draft>(() => toDraft(training));
@@ -145,6 +147,8 @@ export function RulesPanel({
     if (!dirty) setDraft(toDraft(training));
   }, [training, dirty]);
 
+  const autoRef = useRef(false);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   const save = useMutation({
     mutationFn: async (d: Draft) => {
       const { settings } = validateRules(d);
@@ -155,9 +159,24 @@ export function RulesPanel({
     onSuccess: async () => {
       setDirty(false);
       await qc.invalidateQueries({ queryKey: qk.training(training.id) });
-      onSaved?.(r.applied);
+      setSavedAt(Date.now());
+      onSaved?.(r.applied, autoRef.current);
     },
   });
+
+  // Automatisch speichern, kurz nachdem die Eingabe ruht – nichts geht beim Wechsel des Schritts verloren
+  useEffect(() => {
+    if (!dirty || disabled) return;
+    const id = setTimeout(() => {
+      const v = validateRules(draft);
+      setErrors(v.errors);
+      if (!v.settings) return;
+      autoRef.current = true;
+      save.mutate(draft, { onSettled: () => (autoRef.current = false) });
+    }, 1200);
+    return () => clearTimeout(id);
+    // Nur bei Änderungen des Entwurfs neu planen (save ist bewusst nicht in den Abhängigkeiten)
+  }, [draft, dirty, disabled]);
 
   const flush = async () => {
     if (!dirty) return true;
@@ -165,6 +184,7 @@ export function RulesPanel({
     setErrors(v.errors);
     if (!v.settings) return false;
     try {
+      autoRef.current = false;
       await save.mutateAsync(draft);
       return true;
     } catch {
@@ -186,7 +206,18 @@ export function RulesPanel({
 
   return (
     <Card radius="lg" padding="lg" className="flex flex-col gap-4">
-      <CardTitle>{r.card}</CardTitle>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <CardTitle>{r.card}</CardTitle>
+        <span aria-live="polite" className="text-[12.5px] font-semibold" data-testid="rules-save-state">
+          {save.isPending ? (
+            <span className="text-muted">{r.autoSaving}</span>
+          ) : savedAt && !dirty ? (
+            <StatusChip tone="success" icon={<Check aria-hidden="true" />}>
+              {r.autoSaved}
+            </StatusChip>
+          ) : null}
+        </span>
+      </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label={r.wpm} error={errors.wordsPerMinute}>
           <UnitInput unit={r.wpmUnit} name="wordsPerMinute" {...num('wordsPerMinute')} />
@@ -239,6 +270,14 @@ export function RulesPanel({
                 <Input name="maxAttempts" {...num('maxAttempts')} />
               </Field>
             </div>
+          )}
+          {draft.quizRequired && activeQuestions > 0 && Number(draft.quizQuestionCount) > activeQuestions && (
+            <Panel tone="warn" className="ml-[38px] flex flex-wrap items-center justify-between gap-2 py-2.5 text-[13.5px]" data-testid="quiz-conflict">
+              <span className="min-w-0 flex-1 basis-48">{r.quizConflict(Number(draft.quizQuestionCount), activeQuestions)}</span>
+              <Button variant="secondary" size="sm" onClick={() => set('quizQuestionCount', String(activeQuestions))} disabled={disabled}>
+                {r.quizConflictFix(activeQuestions)}
+              </Button>
+            </Panel>
           )}
           {draft.quizRequired && (
             <div className="pl-[38px]">
@@ -323,7 +362,8 @@ export function RulesPanel({
           {errorMessage(save.error)}
         </p>
       )}
-      {dirty && (
+      {dirty && Object.keys(errors).length > 0 && <p className="text-[13px] text-warn-text">{r.autoInvalid}</p>}
+      {dirty && (save.isError || Object.keys(errors).length > 0) && (
         <Button variant="soft" onClick={() => void flush()} disabled={save.isPending}>
           {save.isPending ? adm.common.saving : r.apply}
         </Button>

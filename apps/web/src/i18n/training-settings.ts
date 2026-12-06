@@ -26,7 +26,7 @@ export const ts = {
     audienceHint: 'Wird beim Einladen vorausgewählt.',
     noUnits: 'Noch keine Org-Einheiten angelegt.',
     languages: 'Sprachen',
-    languagesHint: (en: boolean) => (en ? 'Englische Fassung vorhanden.' : 'Englische Fassung im Schritt „Dokument & Regeln“ hochladen.'),
+    languagesHint: (en: boolean) => (en ? 'Englische Fassung vorhanden.' : 'Englische Fassung im Schritt „Dokument“ hochladen.'),
     de: 'Deutsch',
     en: 'Englisch',
   },

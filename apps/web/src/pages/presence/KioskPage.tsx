@@ -3,10 +3,13 @@ import { ErrorPanel, Loading } from '@/features/admin/components/common';
 import { RequireOrganizer } from '@/features/live/organizer/RequireOrganizer';
 import { useOrganizerLive } from '@/features/live/organizer/useOrganizerLive';
 import { KioskView } from '@/features/presence/KioskView';
+import { useWakeLock } from '@/hooks/useWakeLock';
 
 function Kiosk() {
   const { id = '' } = useParams();
   const live = useOrganizerLive(id);
+  // Tablet am Eingang: Bildschirm bleibt an (auch nach dem Ende – dort wird unterschrieben)
+  useWakeLock(true);
   if (live.isError)
     return (
       <div className="mx-auto max-w-xl p-6">

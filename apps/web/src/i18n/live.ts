@@ -6,6 +6,8 @@ import { localized } from './lang';
 import { tnEn } from './en/live';
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+/** Minuten als „12 min“ bzw. „1 h 05 min“. */
+const dur = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')} min` : ''}`);
 
 /** Teilnehmersicht (13a–13i) – Deutsch; Englisch in en/live.ts (E-39) */
 export const tnDe = {
@@ -284,7 +286,86 @@ export const tl = {
     statusEnded: (t: string) => `Beendet um ${t}`,
     start: 'Schulung starten',
     starting: 'Wird gestartet …',
-    liveConnection: { sse: 'Live verbunden', polling: 'Aktualisierung alle paar Sekunden', connecting: 'Verbinde …' },
+    liveConnection: { sse: 'Live verbunden', polling: 'Aktualisierung alle paar Sekunden', connecting: 'Verbinde …', offline: 'Offline' },
+    startFailed: (m: string) => `Die Schulung konnte nicht gestartet werden: ${m}`,
+
+    phases: {
+      label: 'Ablauf',
+      steps: ['Vorbereitung', 'Läuft', 'Abschluss'] as const,
+      current: 'aktueller Abschnitt',
+      done: 'erledigt',
+    },
+
+    bar: {
+      label: 'Steuerung des Termins',
+      presentRest: (of: number) => `/ ${of} anwesend`,
+      participatedRest: (of: number) => `/ ${of} teilgenommen`,
+      countAria: (n: number, of: number, ended: boolean) => `${n} von ${of} ${ended ? 'haben teilgenommen' : 'anwesend'}`,
+      startsIn: (t: string, m: number) =>
+        m > 0 ? `Beginn ${t} Uhr · in ${dur(m)}` : m === 0 ? `Beginn ${t} Uhr · jetzt` : `Beginn ${t} Uhr · seit ${dur(-m)}`,
+      startsOn: (date: string, t: string) => `Beginn am ${date} um ${t} Uhr`,
+      endsIn: (t: string, m: number) => (m >= 0 ? `Geplantes Ende ${t} Uhr · noch ${dur(m)}` : `Geplantes Ende ${t} Uhr · ${dur(-m)} überzogen`),
+      add: 'Teilnehmende',
+      addAria: 'Teilnehmende hinzufügen',
+      toList: 'Zur Terminliste',
+      done: 'Abgeschlossen',
+    },
+
+    filter: {
+      label: 'Anwesenheit filtern',
+      all: 'Alle',
+      open: 'Nur offen',
+      search: 'Person suchen',
+      attention: (n: number) => `Zu erledigen · ${n}`,
+      rest: (n: number) => `Alle anderen · ${n}`,
+      noHits: 'Keine Treffer.',
+      allDone: 'Nichts offen – alle sind erfasst.',
+    },
+
+    prep: {
+      startsIn: 'Beginn in',
+      startedAgo: 'Geplanter Beginn war vor',
+      startsOn: 'Beginn am',
+      invited: (n: number) => `${n} ${plural(n, 'Person', 'Personen')} eingeladen`,
+      checkInOpen: 'Ein- und Auschecken per QR geht ab 30 Minuten vor Beginn – auch ohne Start.',
+      checklist: 'Vor dem Start',
+      invitations: 'Teilnehmende eingeladen',
+      invitationsNone: 'Noch niemand eingeladen',
+      invitationsAdd: 'Hinzufügen',
+      beamer: 'Beamer testen',
+      beamerHint: 'QR-Code im Vollbild zeigen',
+      beamerOpen: 'Vollbild öffnen',
+      tablet: 'Tablet für Check-in ohne Handy',
+      tabletHint: 'optional – Namen antippen und unterschreiben',
+      tabletOpen: 'Tablet-Modus',
+      meeting: 'Online-Besprechung',
+      meetingHint: 'Link aus der Einladung – vor Beginn beitreten',
+      material: 'Material für den Raum',
+      materialHint: 'Codes für Beamer, Folien und Aushang. Während der Schulung bleiben sie über „QR-Codes“ erreichbar.',
+      checked: 'erledigt',
+    },
+
+    row: {
+      checkedIn: (name: string) => `${name} eingecheckt`,
+      checkedOut: (name: string) => `${name} ausgecheckt`,
+      checkOutTitle: (name: string) => `${name} auschecken?`,
+      checkOutText: 'Als Ende gilt die aktuelle Zeit. Kommt die Person zurück, kann sie wieder einchecken.',
+      checkOutConfirm: 'Jetzt auschecken',
+    },
+
+    beamer: {
+      present: (n: number, of: number) => `${n} von ${of} eingecheckt`,
+      viewLabel: 'Anzeige auf dem Beamer',
+      showQr: 'QR-Code',
+      showPoll: 'Kontrollfrage',
+      reveal: 'Lösung zeigen',
+      hide: 'Lösung ausblenden',
+      topQuestions: 'Fragen aus dem Raum',
+      join: 'Mitmachen: Code scannen',
+      pollAnswered: (n: number, of: number) => `${n} von ${of} haben geantwortet`,
+      pollClosed: 'Abgeschlossen',
+      hotkey: 'Taste B',
+    },
 
     present: {
       title: 'QR-Codes für die Präsentation',
@@ -295,6 +376,7 @@ export const tl = {
       png: 'QR als PNG',
       svg: 'SVG',
       copy: 'Link kopieren',
+      moreFormats: 'Weitere Formate',
       copied: 'Link kopiert – z. B. für den Chat der Besprechung.',
       downloaded: (name: string) => `${name} heruntergeladen.`,
       failed: 'Das Bild konnte nicht erzeugt werden.',
@@ -353,6 +435,8 @@ export const tl = {
       person: 'Person',
       in: 'Eingecheckt',
       out: 'Ausgecheckt',
+      inShort: 'Ein',
+      outShort: 'Aus',
       duration: 'Dauer',
       status: 'Status',
       belowThreshold: 'unter der Mindestdauer',
@@ -455,6 +539,7 @@ export const tl = {
     footer: {
       plannedEnd: (t: string) => `Geplantes Ende ${t}`,
       endButton: 'Schulung offiziell beenden',
+      endShort: 'Beenden',
       endedHint: 'Nachweise werden nach Bestätigung erstellt.',
     },
 
@@ -491,9 +576,8 @@ export const tl = {
     confirmed: (via: string) => `bestätigt · ${via}`,
     confirmedSelf: 'selbst',
     confirmedKiosk: 'Tablet',
-    agenda: 'Agenda',
-    agendaTitle: 'Agenda abhaken',
-    agendaText: 'Die Agenda-Liste folgt in einer späteren Version. Inhalte und Dauer werden bis dahin im Nachweis über die Schulung belegt.',
+    qrSheet: 'QR-Codes',
+    qrSheetSub: 'Rotierender Code für den Beamer oder feste Codes für Folien und Aushang.',
     end: 'Termin beenden',
     endTitle: 'Termin jetzt beenden?',
     endText: (n: number) =>

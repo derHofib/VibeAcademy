@@ -18,7 +18,8 @@ import {
   latestVersion,
   maxReachableStep,
   parseStep,
-  stepBlocker,
+  blockerInfo,
+  openItems,
   audiencePreview,
   type WizardStep,
 } from '@/features/admin/wizard';
@@ -32,12 +33,13 @@ import { RulesPanel, type RulesPanelHandle } from '@/features/admin/training/Rul
 import { QuestionPool } from '@/features/admin/training/QuestionPool';
 import { AudienceStep, type AudienceSelection } from '@/features/admin/training/AudienceStep';
 import { ReviewStep } from '@/features/admin/training/ReviewStep';
+import { WizardBar } from '@/features/admin/training/WizardBar';
 
 const w = adm.wizard;
 const noChange: ChangeInfo = { kind: null, pages: '', note: '' };
 const noAudience: AudienceSelection = { personIds: [], orgUnitIds: [] };
 
-/** Screen 2 – „Schulung anlegen“ als Assistent in vier Schritten (`/verwaltung/schulungen/neu` bzw. `/:id`). */
+/** Screen 2 – „Schulung anlegen“ als Assistent in fünf Schritten (`/verwaltung/schulungen/neu` bzw. `/:id`). */
 export default function TrainingWizardPage() {
   const { id } = useParams();
   const [params, setParams] = useSearchParams();
@@ -67,12 +69,12 @@ export default function TrainingWizardPage() {
   const persons = useQuery({
     queryKey: qk.persons(),
     queryFn: () => get<Person[]>('/persons'),
-    enabled: !!id && requested >= 3,
+    enabled: !!id && requested >= 4,
   });
   const units = useQuery({
     queryKey: qk.orgUnits,
     queryFn: () => get<OrgUnit[]>('/org-units'),
-    enabled: !!id && requested >= 3,
+    enabled: !!id && requested >= 4,
   });
 
   const [change, setChange] = useSessionState<ChangeInfo>(
@@ -125,27 +127,25 @@ export default function TrainingWizardPage() {
     setParams({ schritt: String(s) });
     window.scrollTo({ top: 0 });
   };
+  /** Beim Verlassen von „Regeln & Quiz“ ungespeicherte Regeln sichern. */
+  const leave = async (to: WizardStep) => {
+    if (step === 3 && to !== 3 && rulesRef.current && !(await rulesRef.current.flush())) return;
+    go(to);
+  };
   const goNext = async (from: WizardStep) => {
-    if (from === 2 && rulesRef.current && !(await rulesRef.current.flush())) return;
+    if (from === 3 && rulesRef.current && !(await rulesRef.current.flush())) return;
     const next = (from + 1) as WizardStep;
-    const blocker = stepBlocker(next, state);
-    if (blocker) show(blocker, 'warn');
+    const blocker = blockerInfo(next, state);
+    if (blocker) show(blocker.text, 'warn');
     else go(next);
   };
 
   const loading = !!id && (training.isPending || questions.isPending || (!!latest && version.isPending));
   const error = training.error ?? version.error ?? questions.error;
   const title = training.data?.titel ?? w.titleNew;
-  const blockerHere = id && step > 1 ? stepBlocker(step, state) : null;
-
-  const nav = (from: WizardStep, nextLabel?: string) => (
-    <div className="flex flex-wrap justify-between gap-2.5">
-      <Button variant="secondary" onClick={() => go((from - 1) as WizardStep)}>
-        {adm.common.back}
-      </Button>
-      {nextLabel && <Button onClick={() => void goNext(from)}>{w.next(nextLabel)}</Button>}
-    </div>
-  );
+  const blockerHere = id && step > 1 ? blockerInfo(step, state) : null;
+  const open = openItems(state);
+  const showBar = !!id && step > 1 && !loading && !error && !(blockerHere && step > maxStep);
 
   return (
     <>
@@ -183,9 +183,9 @@ export default function TrainingWizardPage() {
         <ErrorPanel error={error} onRetry={() => void training.refetch()} />
       ) : blockerHere && step > maxStep ? (
         <Panel tone="warn" role="alert" className="flex flex-wrap items-center justify-between gap-3">
-          {blockerHere}
-          <Button variant="secondary" size="sm" onClick={() => go(maxStep)}>
-            {w.steps[maxStep - 1]}
+          {blockerHere.text}
+          <Button variant="secondary" size="sm" onClick={() => go(blockerHere.step)}>
+            {w.steps[blockerHere.step - 1]}
           </Button>
         </Panel>
       ) : step === 1 ? (
@@ -198,32 +198,23 @@ export default function TrainingWizardPage() {
           }}
         />
       ) : step === 2 && training.data ? (
-        <div className="flex flex-col gap-5">
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
-            <DocumentCard
-              trainingId={training.data.id}
-              version={v}
-              previousVersionNo={v && v.versionNo >= 2 ? v.versionNo - 1 : null}
-              floor={training.data.settings.floorSeconds}
-              change={change}
-              onChange={setChange}
-              onUploaded={() => show(w.doc.analysing, 'accent')}
-              onNotice={(m) => show(m)}
-            />
-            <div className="flex flex-col gap-4">
-              <RulesPanel
-                ref={rulesRef}
-                training={training.data}
-                activeQuestions={activeQuestions}
-                onSaved={(m) => {
-                  show(m);
-                  void version.refetch();
-                }}
-              />
-              <LanguageVersionsCard training={training.data} onNotice={(m) => show(m)} />
-              {nav(2, w.steps[2])}
-            </div>
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+          <DocumentCard
+            trainingId={training.data.id}
+            version={v}
+            previousVersionNo={v && v.versionNo >= 2 ? v.versionNo - 1 : null}
+            floor={training.data.settings.floorSeconds}
+            change={change}
+            onChange={setChange}
+            onUploaded={() => show(w.doc.analysing, 'accent')}
+            onNotice={(m) => show(m)}
+          />
+          <div className="flex flex-col gap-4">
+            <LanguageVersionsCard training={training.data} onNotice={(m) => show(m)} />
           </div>
+        </div>
+      ) : step === 3 && training.data ? (
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
           <QuestionPool
             trainingId={training.data.id}
             questions={questions.data ?? []}
@@ -231,8 +222,19 @@ export default function TrainingWizardPage() {
             quizRequired={training.data.quizRequired}
             onNotice={(m) => show(m)}
           />
+          <div className="order-first flex flex-col gap-4 xl:order-none">
+            <RulesPanel
+              ref={rulesRef}
+              training={training.data}
+              activeQuestions={activeQuestions}
+              onSaved={(m, auto) => {
+                if (!auto) show(m);
+                void version.refetch();
+              }}
+            />
+          </div>
         </div>
-      ) : step === 3 && training.data ? (
+      ) : step === 4 && training.data ? (
         persons.isPending || units.isPending ? (
           <Loading />
         ) : persons.isError || units.isError ? (
@@ -243,10 +245,10 @@ export default function TrainingWizardPage() {
             units={units.data}
             value={audience}
             onChange={setAudience}
-            footer={nav(3, w.steps[3])}
+            footer={null}
           />
         )
-      ) : step === 4 && training.data ? (
+      ) : step === 5 && training.data ? (
         persons.isPending ? (
           <Loading />
         ) : (
@@ -258,10 +260,20 @@ export default function TrainingWizardPage() {
             audienceCount={audienceCount}
             persons={persons.data ?? []}
             change={change}
-            back={nav(4)}
+            back={null}
           />
         )
       ) : null}
+
+      {showBar && (
+        <WizardBar
+          step={step}
+          open={open}
+          onBack={() => void leave((step - 1) as WizardStep)}
+          onNext={step < 5 ? () => void goNext(step) : undefined}
+          onJump={(s) => void leave(s)}
+        />
+      )}
     </>
   );
 }

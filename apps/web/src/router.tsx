@@ -15,6 +15,8 @@ export const router = createBrowserRouter([
     lazy: async () => ({ Component: (await import('@/features/admin/AdminShell')).default }),
     children: [
       { index: true, lazy: async () => ({ Component: (await import('@/pages/admin/DashboardPage')).default }) },
+      // Gemeinsamer Einstieg „Was möchtest du anlegen?“
+      { path: 'neu', lazy: async () => ({ Component: (await import('@/pages/admin/NewChoicePage')).default }) },
       { path: 'schulungen', lazy: async () => ({ Component: (await import('@/pages/admin/TrainingsPage')).default }) },
       { path: 'schulungen/neu', lazy: async () => ({ Component: (await import('@/pages/admin/TrainingWizardPage')).default }) },
       { path: 'schulungen/:id/einstellungen', lazy: async () => ({ Component: (await import('@/pages/admin/TrainingSettingsPage')).default }) },

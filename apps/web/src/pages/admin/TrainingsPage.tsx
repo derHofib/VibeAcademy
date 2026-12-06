@@ -170,7 +170,7 @@ export default function TrainingsPage() {
         actions={
           manage && (
             <Button asChild>
-              <Link to="/verwaltung/schulungen/neu">
+              <Link to="/verwaltung/neu">
                 <Plus aria-hidden="true" className="size-[18px]" />
                 {t.new}
               </Link>

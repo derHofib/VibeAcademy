@@ -13,14 +13,15 @@ describe('Stepper', () => {
     );
     const nav = screen.getByRole('navigation', { name: 'Schritte' });
     const items = within(nav).getAllByRole('listitem');
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(5);
     expect(within(items[0]!).getByRole('link')).toHaveAttribute('href', '/x?schritt=1');
     expect(items[0]).toHaveTextContent('Grunddaten – erledigt');
     expect(within(items[1]!).queryByRole('link')).toBeNull();
-    expect(items[1]!.querySelector('[aria-current="step"]')).toHaveTextContent('Dokument & Regeln');
+    expect(items[1]!.querySelector('[aria-current="step"]')).toHaveTextContent('Dokument');
     expect(within(items[2]!).getByRole('link')).toHaveAttribute('href', '/x?schritt=3');
     expect(within(items[3]!).queryByRole('link')).toBeNull();
-    expect(items[3]).toHaveTextContent('noch nicht verfügbar');
+    expect(items[3]).toHaveTextContent('Zielgruppe – noch nicht verfügbar');
+    expect(items[4]).toHaveTextContent('Prüfen & einladen');
   });
 });
 

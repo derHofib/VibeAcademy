@@ -18,10 +18,34 @@ const f = tl.form;
  * „Termin anlegen“: Art, Schulung oder freier Titel + Anbieter, Durchführung (Präsenz/Live-Online), Datum/Zeit, Ort bzw.
  * Plattform und Link, Trainer, Teilnehmende, Vollständigkeit. Danach öffnet die Trainer-Ansicht mit den QR-Codes.
  */
-export function TerminCreateSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+export type TerminPreset = 'praesenz' | 'online' | 'extern';
+
+/** Startwerte je Einstieg („Neu“ → Präsenztermin / Live-Online / externe Live-Schulung). */
+export function presetValues(preset: TerminPreset | null): TerminFormValues {
+  const v = defaultTerminValues();
+  if (preset === 'praesenz') return { ...v, typ: 'termin', delivery: 'praesenz' };
+  if (preset === 'online') return { ...v, typ: 'termin', delivery: 'live_online', platform: 'teams' };
+  return v;
+}
+
+export function TerminCreateSheet({
+  open,
+  onOpenChange,
+  preset = null,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  preset?: TerminPreset | null;
+}) {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [v, setV] = useState<TerminFormValues>(() => defaultTerminValues());
+  const [v, setV] = useState<TerminFormValues>(() => presetValues(preset));
+  // Neuer Einstieg mit anderer Vorauswahl (z. B. über „Neu“): Formular darauf zurücksetzen
+  const [lastPreset, setLastPreset] = useState(preset);
+  if (preset !== lastPreset) {
+    setLastPreset(preset);
+    setV(presetValues(preset));
+  }
   const [errors, setErrors] = useState<TerminErrors & Record<string, string | undefined>>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -46,7 +70,7 @@ export function TerminCreateSheet({ open, onOpenChange }: { open: boolean; onOpe
       const res = await post<{ id: string }>('/runs/termin', r.payload);
       await qc.invalidateQueries({ queryKey: liveKeys.termine });
       onOpenChange(false);
-      setV(defaultTerminValues());
+      setV(presetValues(preset));
       navigate(livePath.organizer(res.id));
     } catch (err) {
       const fe = fieldErrors(err);

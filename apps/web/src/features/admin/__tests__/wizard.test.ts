@@ -6,7 +6,9 @@ import {
   latestVersion,
   maxReachableStep,
   needsPublish,
+  openItems,
   parseStep,
+  blockerInfo,
   stepBlocker,
   type WizardState,
 } from '../wizard';
@@ -32,47 +34,65 @@ describe('Schritt-Sperren im Assistenten', () => {
     expect(maxReachableStep(s)).toBe(1);
   });
 
-  it('ohne PDF bzw. während der Analyse bis Schritt 2', () => {
-    expect(maxReachableStep({ ...base, version: null })).toBe(2);
-    expect(stepBlocker(3, { ...base, version: null })).toBe('Bitte zuerst ein PDF hochladen.');
-    expect(stepBlocker(3, { ...base, version: { status: 'analyse', versionNo: 1, publishedAt: null } })).toBe(
+  it('Dokument und Regeln & Quiz brauchen nur die Grunddaten', () => {
+    const noPdf = { ...base, version: null };
+    expect(stepBlocker(2, noPdf)).toBeNull();
+    expect(stepBlocker(3, noPdf)).toBeNull();
+    expect(maxReachableStep(noPdf)).toBe(3);
+  });
+
+  it('ohne PDF bzw. während der Analyse keine Zielgruppe', () => {
+    expect(stepBlocker(4, { ...base, version: null })).toBe('Bitte zuerst ein PDF hochladen.');
+    expect(blockerInfo(4, { ...base, version: null })?.step).toBe(2);
+    expect(stepBlocker(4, { ...base, version: { status: 'analyse', versionNo: 1, publishedAt: null } })).toBe(
       'Die Seitenanalyse läuft noch.',
     );
   });
 
   it('fehlgeschlagene Analyse sperrt nur, wenn es keine veröffentlichte Version gibt', () => {
     const failed = { ...base, version: { status: 'fehler' as const, versionNo: 2, publishedAt: null } };
-    expect(maxReachableStep(failed)).toBe(2);
-    expect(maxReachableStep({ ...failed, hasPublished: true })).toBe(4);
+    expect(maxReachableStep(failed)).toBe(3);
+    expect(maxReachableStep({ ...failed, hasPublished: true, changeKind: 'redaktionell' })).toBe(5);
   });
 
-  it('Quiz verlangt mindestens eine aktive Frage', () => {
-    expect(stepBlocker(3, { ...base, activeQuestions: 0 })).toMatch(/mindestens eine aktive Frage/);
+  it('Quiz verlangt mindestens eine aktive Frage – zu beheben in Schritt 3', () => {
+    expect(stepBlocker(4, { ...base, activeQuestions: 0 })).toMatch(/mindestens eine aktive Frage/);
+    expect(blockerInfo(4, { ...base, activeQuestions: 0 })?.step).toBe(3);
     expect(
-      stepBlocker(3, { ...base, activeQuestions: 0, training: { id: 't1', quizRequired: false } }),
+      stepBlocker(4, { ...base, activeQuestions: 0, training: { id: 't1', quizRequired: false } }),
     ).toBeNull();
   });
 
   it('ab Version 2 ist die Art der Änderung Pflicht (nicht bei veröffentlichter Version)', () => {
     const v2 = { ...base, version: { status: 'bereit' as const, versionNo: 2, publishedAt: null } };
-    expect(stepBlocker(3, v2)).toMatch(/Art der Änderung/);
-    expect(stepBlocker(3, { ...v2, changeKind: 'redaktionell' })).toBeNull();
+    expect(stepBlocker(4, v2)).toMatch(/Art der Änderung/);
+    expect(stepBlocker(4, { ...v2, changeKind: 'redaktionell' })).toBeNull();
     expect(
-      stepBlocker(3, {
+      stepBlocker(4, {
         ...v2,
         version: { ...v2.version, status: 'veroeffentlicht', publishedAt: '2026-11-01' },
       }),
     ).toBeNull();
   });
 
-  it('Schritt 4 braucht eine Zielgruppe', () => {
-    expect(stepBlocker(4, { ...base, selectedPersons: 0 })).toMatch(/Person oder Org-Einheit/);
-    expect(stepBlocker(4, { ...base, selectedPersons: 0, selectedOrgUnits: 1 })).toBeNull();
-    expect(maxReachableStep(base)).toBe(4);
+  it('Schritt 5 braucht eine Zielgruppe', () => {
+    expect(stepBlocker(4, { ...base, selectedPersons: 0 })).toBeNull();
+    expect(stepBlocker(5, { ...base, selectedPersons: 0 })).toMatch(/Person oder Org-Einheit/);
+    expect(stepBlocker(5, { ...base, selectedPersons: 0, selectedOrgUnits: 1 })).toBeNull();
+    expect(maxReachableStep(base)).toBe(5);
+  });
+
+  it('„Noch offen“ listet alle Punkte mit ihrem Schritt', () => {
+    expect(openItems(base)).toEqual([]);
+    expect(openItems({ ...base, training: null }).map((i) => i.step)).toEqual([1]);
+    expect(
+      openItems({ ...base, version: null, activeQuestions: 0, selectedPersons: 0 }).map((i) => i.step),
+    ).toEqual([2, 3, 4]);
   });
 
   it('parseStep, latestVersion, needsPublish', () => {
     expect(parseStep('3')).toBe(3);
+    expect(parseStep('5')).toBe(5);
     expect(parseStep('9')).toBe(1);
     expect(parseStep(null)).toBe(1);
     const v = (n: number) => ({ id: `v${n}`, version_no: n }) as TrainingVersionSummary;

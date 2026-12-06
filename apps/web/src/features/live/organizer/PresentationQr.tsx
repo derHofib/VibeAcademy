@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Copy, Download, Presentation } from 'lucide-react';
+import { ChevronDown, Copy, Download, Presentation } from 'lucide-react';
 import { PLATFORM_LABELS, type Platform } from '@sn/shared';
 import { get } from '@/lib/api';
 import { Button, Panel } from '@/components/ui';
@@ -75,19 +75,27 @@ function KindColumn({ run, kind, onNotice }: { run: RunView; kind: QrKind; onNot
         <Presentation aria-hidden="true" className="size-4" />
         {t.slide}
       </Button>
-      <div className="grid grid-cols-[1fr_auto] gap-2">
-        <Button variant="secondary" size="sm" disabled={!qr.data || busy !== null} onClick={() => void save('png')} aria-label={`${t.png} – ${label}`}>
-          <Download aria-hidden="true" className="size-4" />
-          {t.png}
-        </Button>
-        <Button variant="secondary" size="sm" disabled={!qr.data || busy !== null} onClick={() => void save('svg')} aria-label={`${t.svg} – ${label}`}>
-          {t.svg}
-        </Button>
-      </div>
-      <Button variant="ghost" size="sm" disabled={!qr.data} onClick={() => void copy()} aria-label={`${t.copy} – ${label}`}>
-        <Copy aria-hidden="true" className="size-4" />
-        {t.copy}
-      </Button>
+      <details className="group rounded-box bg-bg px-3 py-1 [&_summary::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-10 cursor-pointer list-none items-center justify-center gap-1.5 text-[13.5px] font-semibold text-ink-2 hover:text-ink">
+          {t.moreFormats}
+          <ChevronDown aria-hidden="true" className="size-4 transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="flex flex-col gap-2 pt-1 pb-2">
+          <div className="grid grid-cols-[1fr_auto] gap-2">
+            <Button variant="secondary" size="sm" disabled={!qr.data || busy !== null} onClick={() => void save('png')} aria-label={`${t.png} – ${label}`}>
+              <Download aria-hidden="true" className="size-4" />
+              {t.png}
+            </Button>
+            <Button variant="secondary" size="sm" disabled={!qr.data || busy !== null} onClick={() => void save('svg')} aria-label={`${t.svg} – ${label}`}>
+              {t.svg}
+            </Button>
+          </div>
+          <Button variant="ghost" size="sm" disabled={!qr.data} onClick={() => void copy()} aria-label={`${t.copy} – ${label}`}>
+            <Copy aria-hidden="true" className="size-4" />
+            {t.copy}
+          </Button>
+        </div>
+      </details>
     </div>
   );
 }
