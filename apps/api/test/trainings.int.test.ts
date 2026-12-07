@@ -57,6 +57,13 @@ describe('Schulung anlegen, PDF hochladen, Seitenanalyse', () => {
       ['Grundlagen', 1, 2],
       ['Elektrische', 3, 4],
     ]);
+    // Vorschau als Teilnehmer: signierte Seiten-URL ohne Lesesitzung
+    const prev = await dozent.get(`/api/trainings/${trainingId}/versions/${versionId}/pages/3/preview`);
+    expect(prev.status).toBe(200);
+    const file = await dozent.get(prev.body.url);
+    expect(file.status).toBe(200);
+    expect(file.headers['content-type']).toBe('application/pdf');
+    expect((await dozent.get(`/api/trainings/${trainingId}/versions/${versionId}/pages/99/preview`)).status).toBe(404);
     const thumb = await dozent.get(`/api/trainings/${trainingId}/versions/${versionId}/pages/1/thumb`);
     expect(thumb.status).toBe(200);
     expect(thumb.headers['content-type']).toBe('image/png');
@@ -109,6 +116,29 @@ describe('Fragenpool', () => {
     expect((await dozent.delete(`/api/trainings/${trainingId}/questions/${q.body.id}`)).status).toBe(200);
     const list = await dozent.get(`/api/trainings/${trainingId}/questions`);
     expect(list.body[0]).toMatchObject({ active: false, correct: 1 });
+  });
+});
+
+describe('Schulung duplizieren', () => {
+  it('kopiert Grunddaten, Einstellungen, Fragen und PDF als neuen Entwurf', async () => {
+    await dozent.patch(`/api/trainings/${trainingId}/settings`, { passPct: 90 });
+    const r = await dozent.post(`/api/trainings/${trainingId}/duplicate`, {});
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ questions: 1, withDocument: true });
+    const t = (await dozent.get(`/api/trainings/${r.body.id}`)).body;
+    expect(t.titel).toBe('Sicherheitsunterweisung 2026 (Kopie)');
+    expect(t.settings.passPct).toBe(90);
+    expect(t.versions).toHaveLength(1);
+    expect(t.versions[0]).toMatchObject({ version_no: 1, published_at: null });
+    const v = await waitFor(async () => {
+      const x = await dozent.get(`/api/trainings/${r.body.id}/versions/${t.versions[0].id}`);
+      return ['bereit', 'fehler'].includes(x.body.status) && x.body;
+    }, 15000);
+    expect(v.status).toBe('bereit');
+    expect(v.pageCount).toBeGreaterThan(0);
+    const qs = (await dozent.get(`/api/trainings/${r.body.id}/questions`)).body;
+    expect(qs).toHaveLength(1);
+    expect((await dozent.post(`/api/trainings/00000000-0000-0000-0000-000000000000/duplicate`, {})).status).toBe(404);
   });
 });
 

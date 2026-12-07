@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, Settings2 } from 'lucide-react';
+import { ChevronLeft, Eye, Settings2 } from 'lucide-react';
+import { tpv } from '@/i18n/preview';
 import { ts } from '@/i18n/training-settings';
 import { get } from '@/lib/api';
 import { adm } from '@/i18n/admin';
@@ -34,6 +35,7 @@ import { QuestionPool } from '@/features/admin/training/QuestionPool';
 import { AudienceStep, type AudienceSelection } from '@/features/admin/training/AudienceStep';
 import { ReviewStep } from '@/features/admin/training/ReviewStep';
 import { WizardBar } from '@/features/admin/training/WizardBar';
+import { DuplicateButton } from '@/features/admin/training/DuplicateButton';
 
 const w = adm.wizard;
 const noChange: ChangeInfo = { kind: null, pages: '', note: '' };
@@ -47,6 +49,12 @@ export default function TrainingWizardPage() {
   const { notice, show } = useNotice();
   const rulesRef = useRef<RulesPanelHandle>(null);
   const requested = parseStep(params.get('schritt'));
+  const location = useLocation();
+  // Hinweis aus der Navigation (z. B. nach dem Duplizieren) einmal anzeigen
+  const navNotice = (location.state as { notice?: string } | null)?.notice;
+  useEffect(() => {
+    if (navNotice) show(navNotice);
+  }, [navNotice, show]);
 
   const training = useQuery({
     queryKey: qk.training(id ?? ''),
@@ -97,7 +105,9 @@ export default function TrainingWizardPage() {
     } catch {
       return;
     }
-    setAudience((a) => (a.personIds.length || a.orgUnitIds.length ? a : { personIds: [], orgUnitIds: defaultUnits }));
+    setAudience((a) =>
+      a.personIds.length || a.orgUnitIds.length ? a : { personIds: [], orgUnitIds: defaultUnits },
+    );
   }, [id, defaultUnits, setAudience]);
 
   const activeQuestions = questions.data?.filter((q) => q.active).length ?? 0;
@@ -149,30 +159,43 @@ export default function TrainingWizardPage() {
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4 md:mb-6">
-        <div className="min-w-0">
-          <Link
-            to="/verwaltung/schulungen"
-            className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-pill px-2 text-[14px] font-semibold text-accent-text underline-offset-4 hover:underline"
-          >
-            <ChevronLeft aria-hidden="true" className="size-4" />
-            {w.backToTrainings}
-          </Link>
-          <h1 className="font-heading text-[24px] leading-tight font-bold text-ink md:text-[28px]">
-            {title}
-          </h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Stepper current={step} maxReachable={id ? maxStep : 1} hrefFor={hrefFor} />
+      <div className="mb-5 flex flex-col gap-3 md:mb-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <Link
+              to="/verwaltung/schulungen"
+              className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-pill px-2 text-[14px] font-semibold text-accent-text underline-offset-4 hover:underline"
+            >
+              <ChevronLeft aria-hidden="true" className="size-4" />
+              {w.backToTrainings}
+            </Link>
+            <h1 className="font-heading text-[24px] leading-tight font-bold text-ink md:text-[28px]">
+              {title}
+            </h1>
+          </div>
           {id && (
-            <Button asChild variant="secondary" size="sm">
-              <Link to={`/verwaltung/schulungen/${id}/einstellungen`}>
-                <Settings2 aria-hidden="true" className="size-4" />
-                {ts.open}
-              </Link>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {latest && (
+                <Button asChild variant="secondary" size="sm">
+                  <Link to={`/verwaltung/schulungen/${id}/vorschau`}>
+                    <Eye aria-hidden="true" className="size-4" />
+                    {tpv.open}
+                  </Link>
+                </Button>
+              )}
+              {training.data && (
+                <DuplicateButton trainingId={id} titel={training.data.titel} onError={(m) => show(m, 'warn')} />
+              )}
+              <Button asChild variant="secondary" size="sm">
+                <Link to={`/verwaltung/schulungen/${id}/einstellungen`}>
+                  <Settings2 aria-hidden="true" className="size-4" />
+                  {ts.open}
+                </Link>
+              </Button>
+            </div>
           )}
         </div>
+        <Stepper current={step} maxReachable={id ? maxStep : 1} hrefFor={hrefFor} />
       </div>
 
       <NoticeRegion notice={notice} className="mb-4 empty:hidden" />

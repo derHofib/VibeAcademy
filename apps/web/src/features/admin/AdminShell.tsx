@@ -17,24 +17,29 @@ import { useAdminLang } from '@/i18n/lang';
 import { tx } from '@/i18n/external';
 import { teb } from '@/i18n/external-bookings';
 
+const G = adm.nav.groups;
 export const ADMIN_NAV: AdminNavItem[] = [
   { to: '/verwaltung', label: adm.nav.dashboard, icon: LayoutDashboard, exact: true },
-  { to: '/verwaltung/schulungen', label: adm.nav.trainings, icon: GraduationCap },
-  { to: '/verwaltung/termine', label: de.nav.appointments, icon: CalendarDays },
-  { to: '/verwaltung/personen', label: adm.nav.people, icon: Users },
-  { to: '/verwaltung/pflichtmatrix', label: tx.nav.matrix, icon: Grid3x3 },
-  { to: '/verwaltung/extern', label: tx.nav.external, icon: FileInput },
-  { to: '/verwaltung/externe-schulungen', label: teb.nav, icon: Building2 },
-  { to: '/verwaltung/schnittstellen', label: 'Schnittstellen', icon: Plug },
+  { to: '/verwaltung/schulungen', label: adm.nav.trainings, icon: GraduationCap, group: G.run },
+  { to: '/verwaltung/termine', label: de.nav.appointments, icon: CalendarDays, group: G.run },
+  { to: '/verwaltung/externe-schulungen', label: teb.nav, icon: Building2, group: G.run },
+  { to: '/verwaltung/pflichtmatrix', label: tx.nav.matrix, icon: Grid3x3, group: G.evidence },
+  { to: '/verwaltung/extern', label: tx.nav.external, icon: FileInput, group: G.evidence },
+  { to: '/verwaltung/personen', label: adm.nav.people, icon: Users, group: G.org },
+  { to: '/verwaltung/schnittstellen', label: 'Schnittstellen', icon: Plug, group: G.org },
   // Eigene Nachweise als Teilnehmer anderer Schulungen (E-25)
-  { to: '/konto', label: ta.nav.myEvidence, icon: FileCheck2 },
+  { to: '/konto', label: ta.nav.myEvidence, icon: FileCheck2, group: G.me },
 ];
 
 const MY_EVIDENCE_NAV = ADMIN_NAV.filter((i) => i.to === '/konto');
 
 /** Durchführungen und Nachweise gehören fachlich zu „Schulungen“. */
 export function navPathFor(pathname: string): string {
-  if (pathname.startsWith('/verwaltung/durchfuehrungen') || pathname.startsWith('/verwaltung/nachweise') || pathname === '/verwaltung/neu') {
+  if (
+    pathname.startsWith('/verwaltung/durchfuehrungen') ||
+    pathname.startsWith('/verwaltung/nachweise') ||
+    pathname === '/verwaltung/neu'
+  ) {
     return '/verwaltung/schulungen';
   }
   return pathname;

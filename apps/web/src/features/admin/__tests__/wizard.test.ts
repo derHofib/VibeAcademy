@@ -13,7 +13,7 @@ import {
   type WizardState,
 } from '../wizard';
 import { parsePageList } from '../training/DocumentCard';
-import { validateRules } from '../training/RulesPanel';
+import { matchPreset, RULE_PRESETS, validateRules } from '../training/RulesPanel';
 import type { TrainingVersionSummary } from '../api';
 
 const base: WizardState = {
@@ -177,6 +177,16 @@ describe('Kapitel, geänderte Seiten, Regeln', () => {
     deadlineDays: 14,
     intervalMonths: 12,
   };
+  it('Regel-Vorlagen: Standard erkannt, alle Vorlagen gültig', () => {
+    expect(matchPreset(draft)).toBe('standard');
+    expect(matchPreset({ ...draft, factor: '0.6' })).toBe('standard');
+    expect(matchPreset({ ...draft, passPct: '85' })).toBeNull();
+    for (const p of ['locker', 'standard', 'streng'] as const) {
+      const d = { ...draft, ...RULE_PRESETS[p] };
+      expect(matchPreset(d)).toBe(p);
+      expect(validateRules(d).errors).toEqual({});
+    }
+  });
   it('Regeln: gültige Werte werden zu Einstellungen', () => {
     const r = validateRules(draft);
     expect(r.errors).toEqual({});

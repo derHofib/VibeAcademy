@@ -25,6 +25,8 @@ export interface AdminNavItem {
   count?: number;
   /** Nur bei exakt gleicher URL aktiv (z. B. Dashboard unter `/verwaltung`) */
   exact?: boolean;
+  /** Abschnitt im Menü (z. B. „Durchführen“); aufeinanderfolgende Einträge mit gleicher Gruppe stehen zusammen */
+  group?: string;
 }
 
 export function adminNavItems(externalCount?: number): AdminNavItem[] {
@@ -66,8 +68,50 @@ function NavList({
   currentPath: string;
   onNavigate?: () => void;
 }) {
+  // Einträge in Abschnitte teilen (ohne Gruppe: ein Abschnitt ohne Überschrift)
+  const sections: { group?: string; items: AdminNavItem[] }[] = [];
+  for (const item of items) {
+    const last = sections[sections.length - 1];
+    if (last && last.group === item.group) last.items.push(item);
+    else sections.push({ group: item.group, items: [item] });
+  }
   return (
-    <ul className="flex flex-col gap-1">
+    <div className="flex flex-col gap-3">
+      {sections.map((sec, i) => (
+        <div key={sec.group ?? i} className="flex flex-col gap-1">
+          {sec.group && (
+            <p
+              id={`nav-group-${i}`}
+              className="px-3.5 pt-1 text-[11.5px] font-bold tracking-[0.06em] text-muted uppercase"
+            >
+              {sec.group}
+            </p>
+          )}
+          <NavItems
+            items={sec.items}
+            currentPath={currentPath}
+            onNavigate={onNavigate}
+            labelledBy={sec.group ? `nav-group-${i}` : undefined}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function NavItems({
+  items,
+  currentPath,
+  onNavigate,
+  labelledBy,
+}: {
+  items: AdminNavItem[];
+  currentPath: string;
+  onNavigate?: () => void;
+  labelledBy?: string;
+}) {
+  return (
+    <ul className="flex flex-col gap-1" aria-labelledby={labelledBy}>
       {items.map((item) => {
         const active = isActive(item.to, currentPath, item.exact);
         const Icon = item.icon;

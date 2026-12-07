@@ -236,6 +236,27 @@ test('Dozent: registrieren, Schulung anlegen, einladen, Lesenachweis ansehen', a
   await expect(page.getByRole('link', { name: 'E2E Sicherheitsunterweisung' })).toBeVisible();
   await expect(page.getByText('0 / 4')).toBeVisible();
 
+  // ── Schulungen: sortieren, duplizieren, Vorschau, Regel-Vorlage ──
+  await page.getByRole('link', { name: 'Schulungen' }).first().click();
+  const list = page.getByRole('table', { name: 'Schulungen' });
+  await list.getByRole('button', { name: 'Angelegt' }).click();
+  await expect(list.getByRole('columnheader', { name: 'Angelegt' })).toHaveAttribute('aria-sort', 'descending');
+  await page.getByRole('button', { name: 'E2E Sicherheitsunterweisung duplizieren' }).click();
+  await expect(page).toHaveURL(/schritt=1/);
+  await expect(page.getByText(/Kopie angelegt/)).toBeVisible();
+  await expect(page.getByLabel('Titel')).toHaveValue('E2E Sicherheitsunterweisung (Kopie)');
+  await page.getByRole('link', { name: 'Vorschau als Teilnehmer' }).click();
+  await expect(page.getByTestId('preview-banner')).toBeVisible();
+  await expect(page.getByText('Seite 1 von 4')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('canvas').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('preview-quiz')).toContainText('Was ist die erste Sicherheitsregel?');
+  await page.getByRole('link', { name: 'Zurück zur Schulung' }).click();
+  await page.getByRole('link', { name: /Regeln & Quiz/ }).click();
+  await page.getByTestId('rules-presets').getByRole('radio', { name: 'Streng' }).click();
+  await expect(page.getByText(/Quiz ab 90 %, 2 Versuche/)).toBeVisible();
+  await expect(page.getByTestId('rules-save-state')).toHaveText(/Automatisch gespeichert/, { timeout: 10_000 });
+  await page.getByRole('link', { name: 'Dashboard' }).first().click();
+
   // ── Einstellungen: Kollegen einladen ───────────────────────
   const colleague = uniqueEmail('kollege');
   await page.getByRole('link', { name: /Einstellungen/ }).first().click();

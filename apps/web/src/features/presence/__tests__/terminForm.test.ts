@@ -58,3 +58,17 @@ describe('Termin anlegen – Live-Online (E-57)', () => {
     if ('payload' in ext) expect(ext.payload).not.toHaveProperty('delivery');
   });
 });
+
+describe('Trainer vorbelegen', () => {
+  const persons = [
+    { id: 'p1', email: 'anna@example.org' },
+    { id: 'p2', email: 'Dennis@Example.org' },
+  ];
+  it('zuletzt gewählter Trainer vor eigener Person, sonst leer', async () => {
+    const { defaultTrainer } = await import('../TerminCreateSheet');
+    expect(defaultTrainer(persons, 'dennis@example.org', 'p1')).toBe('p1');
+    expect(defaultTrainer(persons, 'dennis@example.org', 'weg')).toBe('p2');
+    expect(defaultTrainer(persons, 'niemand@example.org', null)).toBe('');
+    expect(defaultTrainer(persons, undefined, null)).toBe('');
+  });
+});

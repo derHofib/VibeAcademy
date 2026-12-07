@@ -310,6 +310,13 @@ for (const vp of [
       await axe(page);
       await shot(page, `schulung-anlegen-${vp.label}`);
 
+      // Vorschau als Teilnehmer
+      await page.goto(`/verwaltung/schulungen/${seed.trainingDraftId}/vorschau`);
+      await expect(page.getByTestId('preview-banner')).toBeVisible();
+      await expect(page.locator('canvas').first()).toBeVisible({ timeout: 20_000 });
+      await axe(page);
+      await shot(page, `vorschau-${vp.label}`);
+
       // Screen 3 – Lesenachweis je Person
       await page.goto(`/verwaltung/nachweise/${seed.leaInvitationId}`);
       await expect(page.getByRole('heading', { name: 'Lea Wagner' })).toBeVisible();

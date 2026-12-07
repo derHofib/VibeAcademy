@@ -3,7 +3,18 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { patch } from '@/lib/api';
 import { adm } from '@/i18n/admin';
 import { Check } from 'lucide-react';
-import { Button, Card, CardTitle, CheckboxField, Field, Input, Panel, Select, StatusChip } from '@/components/ui';
+import {
+  Button,
+  Card,
+  CardTitle,
+  CheckboxField,
+  Field,
+  Input,
+  Panel,
+  SegmentedControl,
+  Select,
+  StatusChip,
+} from '@/components/ui';
 import { qk, type Training, type TrainingSettings } from '../api';
 import { formatDecimal, parseDecimal } from '../format';
 import { errorMessage } from '../components/common';
@@ -42,6 +53,49 @@ const numericFields: Array<{ key: keyof Draft; min: number; max: number; decimal
   { key: 'passPct', min: 1, max: 100 },
   { key: 'maxAttempts', min: 1, max: 10 },
 ];
+
+export type RulePreset = 'locker' | 'standard' | 'streng';
+
+/** Vorlagen für die Regeln – überschreiben nur Lesezeit, strengen Modus und Quiz-Schwellen. */
+export const RULE_PRESETS: Record<RulePreset, Partial<Draft>> = {
+  locker: {
+    wordsPerMinute: '250',
+    factor: '0,5',
+    floorSeconds: '3',
+    capSeconds: '60',
+    strictMode: false,
+    passPct: '70',
+    maxAttempts: '5',
+  },
+  standard: {
+    wordsPerMinute: '200',
+    factor: '0,6',
+    floorSeconds: '4',
+    capSeconds: '90',
+    strictMode: true,
+    passPct: '80',
+    maxAttempts: '3',
+  },
+  streng: {
+    wordsPerMinute: '180',
+    factor: '0,8',
+    floorSeconds: '6',
+    capSeconds: '120',
+    strictMode: true,
+    passPct: '90',
+    maxAttempts: '2',
+  },
+};
+
+/** Welche Vorlage passt zum Entwurf (Zahlen tolerant verglichen) – sonst null („Eigene“). */
+export function matchPreset(d: Draft): RulePreset | null {
+  const same = (a: unknown, b: unknown) =>
+    typeof b === 'string' ? parseDecimal(String(a)) === parseDecimal(b) : a === b;
+  for (const [name, p] of Object.entries(RULE_PRESETS) as [RulePreset, Partial<Draft>][]) {
+    if (Object.entries(p).every(([k, v]) => same(d[k as keyof Draft], v))) return name;
+  }
+  return null;
+}
 
 function toDraft(t: Training): Draft {
   const s = t.settings;
@@ -197,6 +251,12 @@ export function RulesPanel({
     setDraft((p) => ({ ...p, [k]: value }));
     setDirty(true);
   };
+  const preset = matchPreset(draft);
+  const applyPreset = (p: RulePreset) => {
+    setDraft((d) => ({ ...d, ...RULE_PRESETS[p] }));
+    setErrors({});
+    setDirty(true);
+  };
   const num = (k: keyof Draft) => ({
     value: String(draft[k]),
     inputMode: k === 'factor' ? ('decimal' as const) : ('numeric' as const),
@@ -217,6 +277,21 @@ export function RulesPanel({
             </StatusChip>
           ) : null}
         </span>
+      </div>
+      <div className="flex flex-col gap-2" data-testid="rules-presets">
+        <SegmentedControl<RulePreset>
+          aria-label={r.presets}
+          fullWidth
+          size="sm"
+          value={preset ?? ('' as RulePreset)}
+          onValueChange={(v) => v && applyPreset(v)}
+          options={(['locker', 'standard', 'streng'] as const).map((k) => ({
+            value: k,
+            label: r.presetNames[k],
+            disabled,
+          }))}
+        />
+        <p className="text-[12.5px] text-muted">{r.presetHint[preset ?? 'custom']}</p>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label={r.wpm} error={errors.wordsPerMinute}>
@@ -272,9 +347,20 @@ export function RulesPanel({
             </div>
           )}
           {draft.quizRequired && activeQuestions > 0 && Number(draft.quizQuestionCount) > activeQuestions && (
-            <Panel tone="warn" className="ml-[38px] flex flex-wrap items-center justify-between gap-2 py-2.5 text-[13.5px]" data-testid="quiz-conflict">
-              <span className="min-w-0 flex-1 basis-48">{r.quizConflict(Number(draft.quizQuestionCount), activeQuestions)}</span>
-              <Button variant="secondary" size="sm" onClick={() => set('quizQuestionCount', String(activeQuestions))} disabled={disabled}>
+            <Panel
+              tone="warn"
+              className="ml-[38px] flex flex-wrap items-center justify-between gap-2 py-2.5 text-[13.5px]"
+              data-testid="quiz-conflict"
+            >
+              <span className="min-w-0 flex-1 basis-48">
+                {r.quizConflict(Number(draft.quizQuestionCount), activeQuestions)}
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => set('quizQuestionCount', String(activeQuestions))}
+                disabled={disabled}
+              >
                 {r.quizConflictFix(activeQuestions)}
               </Button>
             </Panel>
@@ -362,7 +448,9 @@ export function RulesPanel({
           {errorMessage(save.error)}
         </p>
       )}
-      {dirty && Object.keys(errors).length > 0 && <p className="text-[13px] text-warn-text">{r.autoInvalid}</p>}
+      {dirty && Object.keys(errors).length > 0 && (
+        <p className="text-[13px] text-warn-text">{r.autoInvalid}</p>
+      )}
       {dirty && (save.isError || Object.keys(errors).length > 0) && (
         <Button variant="soft" onClick={() => void flush()} disabled={save.isPending}>
           {save.isPending ? adm.common.saving : r.apply}

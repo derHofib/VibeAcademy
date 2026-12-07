@@ -1,5 +1,13 @@
-import { type ReactNode } from 'react';
-import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
+import { useState, type ReactNode } from 'react';
+import {
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+  type SortingState,
+} from '@tanstack/react-table';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 
@@ -17,6 +25,8 @@ export interface DataTableProps<T> {
   className?: string;
   /** Breakpoint für die Tabellenansicht */
   query?: string;
+  /** Anfangssortierung (Spalten mit `accessorFn`/`accessorKey` sind per Klick auf den Kopf sortierbar) */
+  initialSorting?: SortingState;
 }
 
 /**
@@ -33,9 +43,19 @@ export function DataTable<T>({
   empty,
   className,
   query = '(min-width: 768px)',
+  initialSorting = [],
 }: DataTableProps<T>) {
   const wide = useMediaQuery(query);
-  const table = useReactTable({ data, columns, getCoreRowModel: getCoreRowModel(), getRowId });
+  const [sorting, setSorting] = useState<SortingState>(initialSorting);
+  const table = useReactTable({
+    data,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    state: { sorting },
+    onSortingChange: setSorting,
+    getRowId,
+  });
 
   if (data.length === 0 && empty) return <>{empty}</>;
 
@@ -57,18 +77,35 @@ export function DataTable<T>({
         <thead>
           {table.getHeaderGroups().map((hg) => (
             <tr key={hg.id}>
-              {hg.headers.map((h) => (
-                <th
-                  key={h.id}
-                  scope="col"
-                  className={cn(
-                    'px-4 pb-1 text-[12.5px] font-semibold whitespace-nowrap text-muted',
-                    (h.column.columnDef.meta as { className?: string } | undefined)?.className,
-                  )}
-                >
-                  {h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}
-                </th>
-              ))}
+              {hg.headers.map((h) => {
+                const sorted = h.column.getIsSorted();
+                const head = h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext());
+                const SortIcon = sorted === 'asc' ? ArrowUp : sorted === 'desc' ? ArrowDown : ArrowUpDown;
+                return (
+                  <th
+                    key={h.id}
+                    scope="col"
+                    aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}
+                    className={cn(
+                      'px-4 pb-1 text-[12.5px] font-semibold whitespace-nowrap text-muted',
+                      (h.column.columnDef.meta as { className?: string } | undefined)?.className,
+                    )}
+                  >
+                    {h.column.getCanSort() ? (
+                      <button
+                        type="button"
+                        onClick={h.column.getToggleSortingHandler()}
+                        className="-mx-1.5 inline-flex min-h-8 items-center gap-1 rounded-pill px-1.5 hover:bg-surface hover:text-ink"
+                      >
+                        {head}
+                        <SortIcon aria-hidden="true" className={cn('size-3.5', !sorted && 'opacity-40')} />
+                      </button>
+                    ) : (
+                      head
+                    )}
+                  </th>
+                );
+              })}
             </tr>
           ))}
         </thead>

@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate, useOutletContext } from 'react-router';
+import type { Me } from '@/features/auth/session';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PLATFORMS, PLATFORM_LABELS, type Platform } from '@sn/shared';
 import { get, post } from '@/lib/api';
@@ -28,6 +29,23 @@ export function presetValues(preset: TerminPreset | null): TerminFormValues {
   return v;
 }
 
+const LAST_TRAINER = 'sn:letzter-trainer';
+
+/** Vorbelegung „Trainer“: zuletzt gewählter Trainer, sonst die eigene Person (gleiche E-Mail), sonst leer. */
+export function defaultTrainer(persons: Array<{ id: string; email?: string | null }>, ownEmail: string | null | undefined, lastId: string | null): string {
+  if (lastId && persons.some((p) => p.id === lastId)) return lastId;
+  const own = ownEmail ? persons.find((p) => p.email?.toLowerCase() === ownEmail.toLowerCase()) : undefined;
+  return own?.id ?? '';
+}
+
+function readLastTrainer(): string | null {
+  try {
+    return localStorage.getItem(LAST_TRAINER);
+  } catch {
+    return null;
+  }
+}
+
 export function TerminCreateSheet({
   open,
   onOpenChange,
@@ -51,6 +69,19 @@ export function TerminCreateSheet({
   const [pending, setPending] = useState(false);
   const trainings = useQuery({ queryKey: qk.trainings, queryFn: () => get<TrainingListItem[]>('/trainings'), enabled: open });
   const { persons, units } = usePersonsAndUnits();
+  const me = useOutletContext<Me | undefined>();
+  // Trainer einmal je Öffnen vorbelegen, solange niemand gewählt ist
+  const [trainerSeeded, setTrainerSeeded] = useState(false);
+  useEffect(() => {
+    if (!open) {
+      setTrainerSeeded(false);
+      return;
+    }
+    if (trainerSeeded || !persons.length) return;
+    setTrainerSeeded(true);
+    const id = defaultTrainer(persons, me?.account.email, readLastTrainer());
+    if (id) setV((x) => (x.trainerPersonId ? x : { ...x, trainerPersonId: id }));
+  }, [open, persons, me, trainerSeeded]);
   const set = <K extends keyof TerminFormValues>(k: K, val: TerminFormValues[K]) => setV((x) => ({ ...x, [k]: val }));
   const pickTraining = (id: string) =>
     setV((x) => applyTrainingDefaults({ ...x, trainingId: id }, (trainings.data ?? []).find((t) => t.id === id)));
@@ -68,6 +99,11 @@ export function TerminCreateSheet({
     setPending(true);
     try {
       const res = await post<{ id: string }>('/runs/termin', r.payload);
+      try {
+        if (v.trainerPersonId) localStorage.setItem(LAST_TRAINER, v.trainerPersonId);
+      } catch {
+        /* Speicher nicht verfügbar */
+      }
       await qc.invalidateQueries({ queryKey: liveKeys.termine });
       onOpenChange(false);
       setV(presetValues(preset));

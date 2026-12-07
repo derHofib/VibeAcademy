@@ -8,6 +8,7 @@ export const adm = {
     trainings: 'Schulungen',
     people: 'Personen',
     settings: 'Einstellungen',
+    groups: { run: 'Schulen', evidence: 'Nachweise', org: 'Organisation', me: 'Persönlich' },
   },
 
   auth: {
@@ -137,6 +138,11 @@ export const adm = {
     colVersion: 'Version',
     colStatus: 'Status',
     colCreated: 'Angelegt',
+    duplicate: 'Duplizieren',
+    duplicating: 'Wird kopiert …',
+    duplicateAria: (titel: string) => `${titel} duplizieren`,
+    duplicateFailed: 'Kopieren fehlgeschlagen. Bitte erneut versuchen.',
+    duplicated: 'Kopie angelegt: Grunddaten, Regeln, Fragen und PDF übernommen. Passe den Titel an.',
     emptyTitle: 'Noch keine Schulung',
     emptyText: 'Lege die erste Schulung an: PDF hochladen, Regeln festlegen, Personen einladen.',
     runs: 'Durchführungen',
@@ -261,6 +267,14 @@ export const adm = {
     },
     rules: {
       card: 'Regeln für den Lesenachweis',
+      presets: 'Vorlage',
+      presetNames: { locker: 'Locker', standard: 'Standard', streng: 'Streng' },
+      presetHint: {
+        locker: 'Kürzere Mindestzeiten, Quiz ab 70 %, 5 Versuche. Für Auffrischungen.',
+        standard: 'Empfohlen: 200 Wörter/min, Faktor 0,6, Quiz ab 80 %, 3 Versuche.',
+        streng: 'Längere Mindestzeiten, Quiz ab 90 %, 2 Versuche. Für sicherheitskritische Themen.',
+        custom: 'Eigene Werte – wähle eine Vorlage, um sie zu übernehmen.',
+      },
       wpm: 'Lesegeschwindigkeit',
       wpmUnit: 'Wörter/min',
       factor: 'Faktor (Überfliegen)',

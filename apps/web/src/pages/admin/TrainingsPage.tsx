@@ -1,5 +1,6 @@
 import { Settings2 } from 'lucide-react';
 import { ts } from '@/i18n/training-settings';
+import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -23,6 +24,7 @@ import { DataTable } from '@/features/admin/components/DataTable';
 import { ErrorPanel, Loading } from '@/features/admin/components/common';
 import { canManage } from '@/features/auth/session';
 import { useAdminMe } from '@/features/admin/hooks';
+import { DuplicateButton } from '@/features/admin/training/DuplicateButton';
 
 const t = adm.trainings;
 
@@ -61,16 +63,18 @@ function TrainingTitle({ tr }: { tr: TrainingListItem }) {
   );
 }
 
-const trainingColumns: ColumnDef<TrainingListItem, unknown>[] = [
+const trainingColumns = (manage: boolean): ColumnDef<TrainingListItem, unknown>[] => [
   {
     id: 'titel',
     header: t.colTitle,
+    accessorFn: (r) => r.titel.toLocaleLowerCase('de'),
     cell: ({ row }) => <TrainingTitle tr={row.original} />,
     meta: { className: 'w-[55%]' },
   },
   {
     id: 'status',
     header: t.colStatus,
+    accessorFn: (r) => versionChip(r).label,
     cell: ({ row }) => {
       const c = versionChip(row.original);
       return <StatusChip tone={c.tone}>{c.label}</StatusChip>;
@@ -79,20 +83,25 @@ const trainingColumns: ColumnDef<TrainingListItem, unknown>[] = [
   {
     id: 'created',
     header: t.colCreated,
+    accessorFn: (r) => r.created_at,
+    sortDescFirst: true,
     cell: ({ row }) => <span className="tabular-nums">{formatDate(row.original.created_at)}</span>,
   },
   {
     id: 'settings',
     header: () => <span className="sr-only">{ts.open}</span>,
     cell: ({ row }) => (
-      <Link
-        to={`/verwaltung/schulungen/${row.original.id}/einstellungen`}
-        aria-label={`${ts.open}: ${row.original.titel}`}
-        className="inline-flex min-h-10 items-center gap-1.5 rounded-pill px-3 text-[13px] font-semibold text-accent-text hover:bg-accent-soft"
-      >
-        <Settings2 aria-hidden="true" className="size-4" />
-        {ts.open}
-      </Link>
+      <div className="flex items-center justify-end gap-1">
+        {manage && <DuplicateButton compact trainingId={row.original.id} titel={row.original.titel} />}
+        <Link
+          to={`/verwaltung/schulungen/${row.original.id}/einstellungen`}
+          aria-label={`${ts.open}: ${row.original.titel}`}
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-pill px-3 text-[13px] font-semibold text-accent-text hover:bg-accent-soft"
+        >
+          <Settings2 aria-hidden="true" className="size-4" />
+          {ts.open}
+        </Link>
+      </div>
     ),
   },
 ];
@@ -117,12 +126,14 @@ const runColumns: ColumnDef<RunListItem, unknown>[] = [
   {
     id: 'titel',
     header: t.colRun,
+    accessorFn: (r) => r.titel.toLocaleLowerCase('de'),
     cell: ({ row }) => <RunTitle r={row.original} />,
     meta: { className: 'w-[45%]' },
   },
   {
     id: 'done',
     header: t.colInvited,
+    accessorFn: (r) => (r.invited ? r.done / r.invited : 0),
     cell: ({ row }) => (
       <div className="flex min-w-[140px] items-center gap-3">
         <LinearProgress
@@ -139,11 +150,14 @@ const runColumns: ColumnDef<RunListItem, unknown>[] = [
   {
     id: 'deadline',
     header: t.colDeadline,
+    accessorFn: (r) => r.deadline ?? '',
     cell: ({ row }) => <span className="tabular-nums">{formatDate(row.original.deadline)}</span>,
   },
   {
     id: 'overdue',
     header: adm.run.kpiOverdue,
+    accessorFn: (r) => r.overdue,
+    sortDescFirst: true,
     cell: ({ row }) =>
       row.original.overdue ? (
         <StatusChip tone="danger">{adm.status.run.overdue(row.original.overdue)}</StatusChip>
@@ -160,6 +174,7 @@ export default function TrainingsPage() {
     queryKey: qk.trainings,
     queryFn: () => get<TrainingListItem[]>('/trainings'),
   });
+  const trainingCols = useMemo(() => trainingColumns(manage), [manage]);
   const runs = useQuery({ queryKey: qk.runs, queryFn: () => get<RunListItem[]>('/runs') });
 
   return (
@@ -187,7 +202,7 @@ export default function TrainingsPage() {
           ) : (
             <DataTable
               data={trainings.data}
-              columns={trainingColumns}
+              columns={trainingCols}
               label={t.title}
               getRowId={(r) => r.id}
               empty={<EmptyState icon={<GraduationCap />} title={t.emptyTitle} description={t.emptyText} />}
