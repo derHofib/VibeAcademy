@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Play } from 'lucide-react';
+import { PhaseSteps } from './chrome';
 import { Button, IconButton, Panel, Sheet, StatusPill } from '@/components/ui';
 import { tl } from '@/i18n/live';
 import { livePath, type OrganizerSnapshot, type RunView } from '../api';
@@ -32,21 +33,27 @@ export function RunStatusPill({ run, nowMs }: { run: RunView; nowMs: number }) {
   );
 }
 
-/** Kopf der Live-Ansicht (12a): Zurück-Kreis, „Anbieter · Datum · Zeit · Ort“, Titel, Status rechts. */
+/** Kopf der Trainer-Ansicht: Zurück-Kreis, Kopfzeile („Anbieter · Datum · Zeit · Ort“), Titel, Ablauf und Status rechts. */
 export function OrganizerHeader({
   run,
   nowMs,
   title,
-  actions,
+  eyebrow,
+  sub,
   mode,
+  complete = false,
 }: {
   run: RunView;
   nowMs: number;
   title: ReactNode;
-  actions: Actions;
+  eyebrow?: string;
+  sub?: string;
   mode: string;
+  /** Abschluss erledigt (z. B. gegengezeichnet) */
+  complete?: boolean;
 }) {
-  const eyebrow = [run.provider ?? run.tenantName, dateDe(run.startAt), `${hm(run.startAt)}–${hm(run.endAt)}`, run.ort].filter(Boolean).join(' · ');
+  const line =
+    eyebrow ?? [run.provider ?? run.tenantName, dateDe(run.startAt), `${hm(run.startAt)}–${hm(run.endAt)}`, run.ort].filter(Boolean).join(' · ');
   return (
     <header className="mb-5 flex flex-wrap items-center justify-between gap-4">
       <div className="flex min-w-0 items-center gap-4">
@@ -56,20 +63,43 @@ export function OrganizerHeader({
           </Link>
         </IconButton>
         <div className="min-w-0">
-          <p className="truncate text-[13px] text-muted">{eyebrow}</p>
-          <h1 className="font-heading text-[26px] leading-tight font-bold text-ink md:text-[30px]">{title}</h1>
+          <p className="truncate text-[13px] text-muted">{line}</p>
+          <h1 className="font-heading text-[24px] leading-tight font-bold text-ink md:text-[30px]">{title}</h1>
+          {sub && <p className="mt-0.5 text-[14.5px] text-ink-2">{sub}</p>}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-3" data-live-mode={mode}>
-        {mode === 'polling' && <span className="text-[12.5px] text-muted">{tl.org.liveConnection.polling}</span>}
+        <PhaseSteps status={run.status} complete={complete} className="hidden sm:flex" />
         <RunStatusPill run={run} nowMs={nowMs} />
-        {run.status === 'geplant' && (
-          <Button disabled={actions.start.isPending} onClick={() => actions.start.mutate(undefined)}>
-            {actions.start.isPending ? tl.org.starting : tl.org.start}
-          </Button>
-        )}
       </div>
     </header>
+  );
+}
+
+/** Hauptaktion „Schulung starten“ mit Fehlermeldung (vorher ohne Rückmeldung). */
+export function StartButton({
+  actions,
+  onError,
+  size = 'lg',
+  className,
+  label = tl.org.start,
+}: {
+  actions: Actions;
+  onError: (text: string) => void;
+  size?: 'lg' | 'md';
+  className?: string;
+  label?: string;
+}) {
+  return (
+    <Button
+      size={size}
+      className={className}
+      disabled={actions.start.isPending}
+      onClick={() => actions.start.mutate(undefined, { onError: (e) => onError(tl.org.startFailed((e as Error).message)) })}
+    >
+      <Play aria-hidden="true" className="size-[18px] fill-current" />
+      {actions.start.isPending ? tl.org.starting : label}
+    </Button>
   );
 }
 

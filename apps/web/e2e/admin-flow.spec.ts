@@ -76,6 +76,9 @@ test('Dozent: registrieren, Schulung anlegen, einladen, Lesenachweis ansehen', a
   // ── Schulung anlegen: Grunddaten ───────────────────────────
   await page.getByRole('link', { name: 'Schulungen' }).first().click();
   await page.getByRole('link', { name: 'Neue Schulung' }).click();
+  // Gemeinsamer Einstieg „Was möchtest du anlegen?“
+  await expect(page.getByRole('heading', { name: 'Was möchtest du anlegen?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Online-Unterweisung auswählen' }).click();
   await expect(page.getByRole('navigation', { name: 'Schritte' })).toBeVisible();
   await page.getByLabel('Titel').fill('E2E Sicherheitsunterweisung');
   await page.getByLabel('Kategorie').fill('Arbeitsschutz');
@@ -84,9 +87,9 @@ test('Dozent: registrieren, Schulung anlegen, einladen, Lesenachweis ansehen', a
   await expect(page.getByLabel('Bestätigungstext')).toHaveValue(
     /E2E Sicherheitsunterweisung, Version 1.*Dana Dozentin/,
   );
-  await page.getByRole('button', { name: 'Weiter: Dokument & Regeln' }).click();
+  await page.getByRole('button', { name: 'Weiter: Dokument' }).click();
 
-  // ── Dokument & Regeln: Upload + Analyse ────────────────────
+  // ── Dokument: Upload + Analyse ─────────────────────────────
   await expect(page).toHaveURL(/schritt=2/);
   const pdf = await makePdf({ wordsPerPage: [60, 110, 0, 90], heading: (n) => `Abschnitt ${n}` });
   await page
@@ -106,12 +109,6 @@ test('Dozent: registrieren, Schulung anlegen, einladen, Lesenachweis ansehen', a
   await manual.press('Enter');
   await expect(page.getByText('S. 3 · 12 s')).toBeVisible();
 
-  // Regeln: Lesegeschwindigkeit ändern → Mindestzeiten neu berechnet
-  await page.getByLabel('Lesegeschwindigkeit').fill('300');
-  await page.getByRole('button', { name: 'Regeln übernehmen' }).click();
-  await expect(page.getByText('Regeln gespeichert, Mindestzeiten neu berechnet.')).toBeVisible();
-  await expect(page.getByText('S. 1 · 7 s')).toBeVisible();
-
   // Kapitel manuell (PDF ohne Lesezeichen)
   await expect(page.getByText(/keine Lesezeichen/)).toBeVisible();
   await page.getByRole('button', { name: 'Kapitel bearbeiten' }).click();
@@ -126,6 +123,17 @@ test('Dozent: registrieren, Schulung anlegen, einladen, Lesenachweis ansehen', a
   await page.getByRole('button', { name: 'Kapitel speichern' }).click();
   await expect(page.getByText('Kapitel gespeichert.')).toBeVisible();
   await expect(page.getByText('S. 3–4')).toBeVisible();
+
+  // ── Regeln & Quiz ──────────────────────────────────────────
+  await page.getByRole('button', { name: 'Weiter: Regeln & Quiz' }).click();
+  await expect(page).toHaveURL(/schritt=3/);
+  // Lesegeschwindigkeit ändern → automatisch gespeichert, Mindestzeiten neu berechnet
+  await page.getByLabel('Lesegeschwindigkeit').fill('300');
+  await expect(page.getByTestId('rules-save-state')).toHaveText(/Automatisch gespeichert/, { timeout: 10_000 });
+  await page.getByTestId('wizard-bar').getByRole('button', { name: 'Zurück' }).click();
+  await expect(page).toHaveURL(/schritt=2/);
+  await expect(page.getByText('S. 1 · 7 s')).toBeVisible();
+  await page.getByRole('button', { name: 'Weiter: Regeln & Quiz' }).click();
 
   // Weiter ohne Fragen → Hinweis
   await page.getByRole('button', { name: 'Weiter: Zielgruppe' }).click();
@@ -149,7 +157,7 @@ test('Dozent: registrieren, Schulung anlegen, einladen, Lesenachweis ansehen', a
   await page.getByRole('button', { name: 'Weiter: Zielgruppe' }).click();
 
   // ── Zielgruppe ─────────────────────────────────────────────
-  await expect(page).toHaveURL(/schritt=3/);
+  await expect(page).toHaveURL(/schritt=4/);
   await page.getByLabel(/^Service Nord/).check();
   await page.getByLabel(/^Lea Wagner/).check();
   await expect(page.getByText('4 Personen werden eingeladen').first()).toBeAttached();
@@ -157,7 +165,7 @@ test('Dozent: registrieren, Schulung anlegen, einladen, Lesenachweis ansehen', a
   await page.getByRole('button', { name: 'Weiter: Prüfen & einladen' }).click();
 
   // ── Prüfen & einladen ──────────────────────────────────────
-  await expect(page).toHaveURL(/schritt=4/);
+  await expect(page).toHaveURL(/schritt=5/);
   await expect(
     page.getByText('Version 1 wird beim Einladen veröffentlicht und ist danach unveränderlich.'),
   ).toBeVisible();
@@ -227,6 +235,27 @@ test('Dozent: registrieren, Schulung anlegen, einladen, Lesenachweis ansehen', a
   await expect(page.getByRole('heading', { name: 'Laufende Schulungen' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'E2E Sicherheitsunterweisung' })).toBeVisible();
   await expect(page.getByText('0 / 4')).toBeVisible();
+
+  // ── Schulungen: sortieren, duplizieren, Vorschau, Regel-Vorlage ──
+  await page.getByRole('link', { name: 'Schulungen' }).first().click();
+  const list = page.getByRole('table', { name: 'Schulungen' });
+  await list.getByRole('button', { name: 'Angelegt' }).click();
+  await expect(list.getByRole('columnheader', { name: 'Angelegt' })).toHaveAttribute('aria-sort', 'descending');
+  await page.getByRole('button', { name: 'E2E Sicherheitsunterweisung duplizieren' }).click();
+  await expect(page).toHaveURL(/schritt=1/);
+  await expect(page.getByText(/Kopie angelegt/)).toBeVisible();
+  await expect(page.getByLabel('Titel')).toHaveValue('E2E Sicherheitsunterweisung (Kopie)');
+  await page.getByRole('link', { name: 'Vorschau als Teilnehmer' }).click();
+  await expect(page.getByTestId('preview-banner')).toBeVisible();
+  await expect(page.getByText('Seite 1 von 4')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('canvas').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('preview-quiz')).toContainText('Was ist die erste Sicherheitsregel?');
+  await page.getByRole('link', { name: 'Zurück zur Schulung' }).click();
+  await page.getByRole('link', { name: /Regeln & Quiz/ }).click();
+  await page.getByTestId('rules-presets').getByRole('radio', { name: 'Streng' }).click();
+  await expect(page.getByText(/Quiz ab 90 %, 2 Versuche/)).toBeVisible();
+  await expect(page.getByTestId('rules-save-state')).toHaveText(/Automatisch gespeichert/, { timeout: 10_000 });
+  await page.getByRole('link', { name: 'Dashboard' }).first().click();
 
   // ── Einstellungen: Kollegen einladen ───────────────────────
   const colleague = uniqueEmail('kollege');

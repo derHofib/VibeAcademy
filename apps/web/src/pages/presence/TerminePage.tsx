@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { CalendarDays, History, Plus } from 'lucide-react';
@@ -15,7 +15,7 @@ import { useAdminMe } from '@/features/admin/hooks';
 import { tl } from '@/i18n/live';
 import { livePath, liveKeys, type TerminListItem } from '@/features/live/api';
 import { dateDe, hm, weekdayDe } from '@/features/live/time';
-import { TerminCreateSheet } from '@/features/presence/TerminCreateSheet';
+import { TerminCreateSheet, type TerminPreset } from '@/features/presence/TerminCreateSheet';
 
 const t = tl.list;
 
@@ -68,7 +68,15 @@ const columns: ColumnDef<TerminListItem, unknown>[] = [
 /** `/verwaltung/termine` – Präsenztermine und externe Live-Schulungen. */
 export default function TerminePage() {
   const me = useAdminMe();
-  const [createOpen, setCreateOpen] = useState(false);
+  // `?neu=praesenz|online|extern` (Einstieg „Neu“) öffnet das Formular mit passender Vorauswahl
+  const [params, setParams] = useSearchParams();
+  const neu = params.get('neu');
+  const preset: TerminPreset | null = neu === 'praesenz' || neu === 'online' || neu === 'extern' ? neu : null;
+  const [createOpen, setCreateOpenState] = useState(() => preset !== null);
+  const setCreateOpen = (o: boolean) => {
+    setCreateOpenState(o);
+    if (!o && preset) setParams({}, { replace: true });
+  };
   const list = useQuery({ queryKey: liveKeys.termine, queryFn: () => get<TerminListItem[]>('/termine') });
   const manage = canManage(me);
 
@@ -136,7 +144,7 @@ export default function TerminePage() {
           />
         )}
       </Card>
-      {manage && <TerminCreateSheet open={createOpen} onOpenChange={setCreateOpen} />}
+      {manage && <TerminCreateSheet open={createOpen} onOpenChange={setCreateOpen} preset={preset} />}
     </>
   );
 }

@@ -1,4 +1,5 @@
 import type {} from 'multer';
+import { SignedTokens } from '../common/signed-token';
 import {
   BadRequestException, Body, ConflictException, Controller, Delete, Get, Inject, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe,
   Patch, Post, Put, Res, UploadedFile, UseInterceptors,
@@ -102,6 +103,7 @@ export class TrainingsController {
     private readonly analysis: AnalysisService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    private readonly tokens: SignedTokens,
   ) {}
 
   @Get()
@@ -138,6 +140,61 @@ export class TrainingsController {
       await this.audit.record(c, { entity: 'training', entityId: r.rows[0].id, action: 'created', payload: { titel: b.titel } });
       return { id: r.rows[0].id as string };
     });
+  }
+
+  /**
+   * Schulung duplizieren: Grunddaten, Einstellungen, Fragenpool und das PDF der neuesten deutschen
+   * Version als neuer Entwurf (Version 1, Analyse läuft neu). Nachweise und Einladungen bleiben bei der Vorlage.
+   */
+  @Post(':id/duplicate')
+  @Roles(...STAFF)
+  async duplicate(@Param('id', ParseUUIDPipe) id: string) {
+    const res = await this.db.tx(async (c) => {
+      const t = (await c.query('SELECT * FROM training WHERE id = $1', [id])).rows[0];
+      if (!t) throw new NotFoundException('Schulung nicht gefunden');
+      const titel = `${t.titel} (Kopie)`.slice(0, 300);
+      const newId = (
+        await c.query(
+          `INSERT INTO training (titel, kategorie, rechtsgrundlage, format, quiz_required, confirm_text, ansprechpartner, settings,
+                                 anlass_typ, anlass_text, default_delivery, default_platform, default_meeting_url, default_org_units)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+          [
+            titel, t.kategorie, t.rechtsgrundlage, t.format, t.quiz_required, t.confirm_text, t.ansprechpartner, parseSettings(t.settings),
+            t.anlass_typ, t.anlass_text, t.default_delivery, t.default_platform, t.default_meeting_url, t.default_org_units,
+          ],
+        )
+      ).rows[0].id as string;
+      const q = await c.query(
+        `INSERT INTO quiz_question (training_id, text, options, correct, explanation, active)
+         SELECT $2, text, options, correct, explanation, active FROM quiz_question WHERE training_id = $1 ORDER BY created_at`,
+        [id, newId],
+      );
+      const src = (
+        await c.query(
+          `SELECT file_key, file_name, file_size, sha256 FROM training_version
+            WHERE training_id = $1 AND sprache = 'de' AND file_key IS NOT NULL ORDER BY version_no DESC LIMIT 1`,
+          [id],
+        )
+      ).rows[0];
+      let versionId: string | null = null;
+      if (src) {
+        versionId = (await c.query('SELECT gen_random_uuid() AS id')).rows[0].id as string;
+        const key = `${versionPrefix(newId, versionId)}/original-${String(src.sha256).slice(0, 16)}.pdf`;
+        await this.storage.put('uploads', key, await this.storage.get('uploads', src.file_key), { contentType: 'application/pdf' });
+        await c.query(
+          `INSERT INTO training_version (id, training_id, version_no, file_key, file_name, file_size, sha256, sprache)
+           VALUES ($1, $2, 1, $3, $4, $5, $6, 'de')`,
+          [versionId, newId, key, src.file_name, src.file_size, src.sha256],
+        );
+      }
+      await this.audit.record(c, {
+        entity: 'training', entityId: newId, action: 'created',
+        payload: { titel, duplicatedFrom: id, questions: q.rowCount ?? 0, withDocument: !!src },
+      });
+      return { id: newId, versionId, questions: q.rowCount ?? 0, tenantId: t.tenant_id as string };
+    });
+    if (res.versionId) await this.analysis.enqueue(res.versionId, res.tenantId);
+    return { id: res.id, questions: res.questions, withDocument: !!res.versionId };
   }
 
   @Get(':id')
@@ -382,6 +439,31 @@ export class TrainingsController {
       );
       await this.audit.record(c, { entity: 'training_version', entityId: vid, action: 'published', payload: { versionNo: v.version_no, sprache: v.sprache, changeKind: kind, changedPages: b.changedPages ?? null, sha256: v.sha256 } });
       return { ok: true };
+    });
+  }
+
+  /**
+   * Vorschau als Teilnehmer: kurzlebige signierte URL auf eine Seite (wie im Reader, 60 s), ohne Lesesitzung
+   * und ohne Sperre im strengen Modus. Es wird nichts erfasst.
+   */
+  @Get(':id/versions/:vid/pages/:n/preview')
+  @Roles(...STAFF, 'trainer', 'auditor')
+  previewPage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('vid', ParseUUIDPipe) vid: string,
+    @Param('n', ParseIntPipe) n: number,
+  ) {
+    return this.db.tx(async (c) => {
+      const k = (
+        await c.query(
+          `SELECT p.page_key FROM page_meta p JOIN training_version v ON v.id = p.version_id
+            WHERE v.id = $1 AND v.training_id = $2 AND p.page_no = $3`,
+          [vid, id, n],
+        )
+      ).rows[0];
+      if (!k?.page_key) throw new NotFoundException('Seite nicht gefunden');
+      const t = this.tokens.sign('page', { k: k.page_key, i: vid }, 60);
+      return { url: `/api/files/page?t=${encodeURIComponent(t)}`, expiresInSeconds: 60 };
     });
   }
 

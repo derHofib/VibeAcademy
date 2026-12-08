@@ -6,7 +6,7 @@ import { WIZARD_STEPS, type WizardStep } from '../wizard';
 
 const w = adm.wizard;
 
-/** Stepper „Grunddaten · Dokument & Regeln · Zielgruppe · Prüfen & einladen“ als Pillen (Screen 2, weicher Stil). */
+/** Stepper „Grunddaten · Dokument · Regeln & Quiz · Zielgruppe · Prüfen & einladen“ als Pillen (Screen 2, weicher Stil). */
 export function Stepper({
   current,
   maxReachable,

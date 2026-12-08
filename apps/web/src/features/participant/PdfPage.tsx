@@ -17,6 +17,8 @@ export interface PdfPageProps {
   className?: string;
   /** Wird nach dem ersten Rendern der Seite aufgerufen */
   onRendered?: (pageNo: number) => void;
+  /** Andere Quelle der signierten URL (z. B. Vorschau in der Verwaltung) statt der Einladung */
+  urlPath?: string;
 }
 
 type LoadState = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'locked' } | { kind: 'ready'; doc: PDFDocumentProxy; text: string };
@@ -26,7 +28,7 @@ type LoadState = { kind: 'loading' } | { kind: 'error'; message: string } | { ki
  * neu angefordert; im Browser liegt immer nur das Einzelseiten-PDF. Der Text-Layer steht unsichtbar
  * für Screenreader bereit.
  */
-export function PdfPage({ invitationId, pageNo, zoom, className, onRendered }: PdfPageProps) {
+export function PdfPage({ invitationId, pageNo, zoom, className, onRendered, urlPath }: PdfPageProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [width, setWidth] = useState(0);
@@ -54,7 +56,7 @@ export function PdfPage({ invitationId, pageNo, zoom, className, onRendered }: P
     setState({ kind: 'loading' });
     (async () => {
       try {
-        const { url } = await get<{ url: string; expiresInSeconds: number }>(`/me/invitations/${invitationId}/pages/${pageNo}`);
+        const { url } = await get<{ url: string; expiresInSeconds: number }>(urlPath ?? `/me/invitations/${invitationId}/pages/${pageNo}`);
         const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
         if (!res.ok) throw new Error(tp.reader.pageError);
         const data = new Uint8Array(await res.arrayBuffer());
@@ -77,7 +79,7 @@ export function PdfPage({ invitationId, pageNo, zoom, className, onRendered }: P
       cancelled = true;
       void doc?.destroy();
     };
-  }, [invitationId, pageNo]);
+  }, [invitationId, pageNo, urlPath]);
 
   // Rendern (bei Breiten- und Zoomänderung ohne neuen Abruf)
   useEffect(() => {

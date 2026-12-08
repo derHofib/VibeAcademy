@@ -83,6 +83,9 @@ test('Teams-Schulung anlegen: QR-Codes sofort als Folie, PNG und SVG', async ({ 
   expect(endSlide.suggestedFilename()).toMatch(/^qr-auschecken-.*-folie\.png$/);
   copyFileSync(await endSlide.path(), `${SHOTS}folie-auschecken.png`);
 
+  // PNG/SVG/Link stehen unter „Weitere Formate“
+  await startCol.getByText('Weitere Formate').click();
+  await endCol.getByText('Weitere Formate').click();
   const [png] = await Promise.all([page.waitForEvent('download'), startCol.getByRole('button', { name: /QR als PNG/ }).click()]);
   expect(pngSize(readFileSync(await png.path()))).toMatchObject({ w: 1200, h: 1200, png: true });
   const [svg] = await Promise.all([page.waitForEvent('download'), endCol.getByRole('button', { name: /SVG/ }).click()]);
